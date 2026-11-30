@@ -324,7 +324,7 @@ export function SettingsModal({
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
       <div
-        className="overlay-enter absolute inset-0 bg-[#05070b]/80 backdrop-blur-md"
+        className="overlay-enter absolute inset-0 bg-[#021024]/80 backdrop-blur-md"
         onClick={onClose}
       />
 
@@ -332,7 +332,7 @@ export function SettingsModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="modal-card relative flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#12151b] shadow-[0_40px_120px_-20px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.04)]"
+        className="modal-card relative flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#0d1726] shadow-[0_40px_120px_-20px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.04)]"
       >
         <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-ayanami-accent/40 to-transparent" />
 
@@ -657,7 +657,7 @@ export function SettingsModal({
               <div className="space-y-3 border-t border-white/[0.055] px-4 py-4">
                 {drive.connected ? (
                   <>
-                    <div className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-[#0d1016]/70 p-3">
+                    <div className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-[#0a1a2b]/70 p-3">
                       {drive.accountAvatarUrl ? (
                         <img
                           src={drive.accountAvatarUrl}
@@ -766,10 +766,10 @@ export function SettingsModal({
                 ) : (
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <code className="rounded-md border border-white/[0.06] bg-[#0b0e13] px-2 py-1 font-mono text-[9px] text-slate-400">
+                      <code className="rounded-md border border-white/[0.06] bg-[#0a1a2b] px-2 py-1 font-mono text-[9px] text-slate-400">
                         GOOGLE_CLIENT_ID
                       </code>
-                      <code className="rounded-md border border-white/[0.06] bg-[#0b0e13] px-2 py-1 font-mono text-[9px] text-slate-400">
+                      <code className="rounded-md border border-white/[0.06] bg-[#0a1a2b] px-2 py-1 font-mono text-[9px] text-slate-400">
                         GOOGLE_CLIENT_SECRET
                       </code>
                     </div>

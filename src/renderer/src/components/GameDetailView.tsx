@@ -113,7 +113,7 @@ function RestoreDialog({
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-6">
       <div
-        className="overlay-enter absolute inset-0 bg-[#05070b]/82 backdrop-blur-md"
+        className="overlay-enter absolute inset-0 bg-[#021024]/82 backdrop-blur-md"
         onClick={() => {
           if (!restoring) onClose()
         }}
@@ -123,7 +123,7 @@ function RestoreDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="modal-card relative w-full max-w-md overflow-hidden rounded-2xl border border-white/[0.09] bg-[#12151b] shadow-[0_40px_120px_-20px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.04)]"
+        className="modal-card relative w-full max-w-md overflow-hidden rounded-2xl border border-white/[0.09] bg-[#0d1726] shadow-[0_40px_120px_-20px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.04)]"
       >
         <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-ayanami-accent/40 to-transparent" />
 
@@ -451,7 +451,7 @@ export function GameDetailView({
           </div>
 
           <div className="relative flex flex-col gap-6 p-6 sm:flex-row sm:items-end lg:p-8">
-            <div className="relative w-[132px] shrink-0 overflow-hidden rounded-xl border border-white/[0.1] bg-[#0b0e13] shadow-[0_24px_55px_-20px_rgba(0,0,0,0.95)] sm:w-[158px]">
+            <div className="relative w-[132px] shrink-0 overflow-hidden rounded-xl border border-white/[0.1] bg-[#0a1a2b] shadow-[0_24px_55px_-20px_rgba(0,0,0,0.95)] sm:w-[158px]">
               <img
                 src={coverUrl}
                 alt={`${game.title} cover art`}
@@ -531,7 +531,7 @@ export function GameDetailView({
         </section>
 
         <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1fr)_336px]">
-          <section className="overflow-hidden rounded-2xl border border-ayanami-line/90 bg-[#141820]/80">
+          <section className="overflow-hidden rounded-2xl border border-ayanami-line/90 bg-[#0d1726]/80">
             <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between lg:p-6">
               <div className="flex min-w-0 items-start gap-3.5">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-ayanami-accent/25 bg-ayanami-accent/[0.09] text-ayanami-highlight">
@@ -710,7 +710,7 @@ export function GameDetailView({
 
                 <div className="mt-3">
                   {!drive.connected ? (
-                    <div className="rounded-xl border border-dashed border-white/[0.07] bg-[#0c0f14]/50 px-5 py-8 text-center">
+                    <div className="rounded-xl border border-dashed border-white/[0.07] bg-[#0a1a2b]/50 px-5 py-8 text-center">
                       <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.025] text-slate-500">
                         <GoogleDriveIcon className="h-5 w-5" />
                       </span>
@@ -746,7 +746,7 @@ export function GameDetailView({
                       </div>
                     </div>
                   ) : backups.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-white/[0.07] bg-[#0c0f14]/50 px-5 py-8 text-center">
+                    <div className="rounded-xl border border-dashed border-white/[0.07] bg-[#0a1a2b]/50 px-5 py-8 text-center">
                       <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.025] text-slate-500">
                         <ArchiveIcon className="h-5 w-5" />
                       </span>
@@ -849,7 +849,7 @@ export function GameDetailView({
           </section>
 
           <aside className="space-y-4">
-            <section className="rounded-2xl border border-ayanami-line/90 bg-[#141820]/80 p-5">
+            <section className="rounded-2xl border border-ayanami-line/90 bg-[#0d1726]/80 p-5">
               <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.06] bg-white/[0.025]">
                   <GoogleDriveIcon className="h-[18px] w-[18px]" />
@@ -913,7 +913,7 @@ export function GameDetailView({
               </button>
             </section>
 
-            <section className="rounded-2xl border border-ayanami-line/90 bg-[#141820]/80 p-5">
+            <section className="rounded-2xl border border-ayanami-line/90 bg-[#0d1726]/80 p-5">
               <p className="text-[9px] font-semibold uppercase tracking-[0.24em] text-slate-500">
                 Game files
               </p>

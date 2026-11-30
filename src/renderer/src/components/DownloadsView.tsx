@@ -41,15 +41,15 @@ const STATUS_META: Record<
 > = {
   queued: {
     label: 'Queued',
-    tone: 'text-slate-400',
-    dot: 'bg-slate-500',
-    bar: 'from-slate-500/60 to-slate-400/50'
+    tone: 'text-ayanami-accent/80',
+    dot: 'bg-ayanami-accent/60',
+    bar: 'from-ayanami-accent/50 to-ayanami-accent/40'
   },
   downloading: {
     label: 'Downloading',
     tone: 'text-ayanami-highlight',
-    dot: 'bg-ayanami-accent shadow-[0_0_8px_rgba(135,156,181,0.8)]',
-    bar: 'from-[#a8c5e5] to-[#879cb5]'
+    dot: 'bg-ayanami-accent-strong shadow-[0_0_8px_rgba(151,194,245,0.8)]',
+    bar: 'from-[#97C2F5] to-[#7DA0CA]'
   },
   paused: {
     label: 'Paused',
@@ -95,7 +95,7 @@ function postprocessTone(status: DownloadPostprocessStatus): string {
   if (status === 'extracting' || status === 'installing' || status === 'pending') {
     return 'text-ayanami-highlight'
   }
-  return 'text-slate-500'
+  return 'text-ayanami-accent/70'
 }
 
 function isPostprocessBusy(status: DownloadPostprocessStatus): boolean {
@@ -105,10 +105,10 @@ function isPostprocessBusy(status: DownloadPostprocessStatus): boolean {
 function Badge({ children, tone = 'default' }: { children: ReactNode; tone?: 'default' | 'accent' }): JSX.Element {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[8.5px] font-medium ${
+      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-medium ${
         tone === 'accent'
-          ? 'border-ayanami-accent/25 bg-ayanami-accent/[0.08] text-ayanami-highlight'
-          : 'border-white/[0.06] bg-white/[0.025] text-slate-500'
+          ? 'border-ayanami-accent/30 bg-ayanami-accent/[0.08] text-ayanami-highlight'
+          : 'border-ayanami-line/50 bg-ayanami-card-2/50 text-ayanami-accent'
       }`}
     >
       {children}
@@ -138,10 +138,10 @@ function IconButton({
       title={label}
       className={`flex h-8 w-8 items-center justify-center rounded-lg border transition disabled:cursor-wait disabled:opacity-40 ${
         tone === 'danger'
-          ? 'border-red-400/15 text-red-300/70 hover:border-red-400/30 hover:bg-red-400/[0.08] hover:text-red-200'
+          ? 'border-transparent text-ayanami-accent/60 hover:border-red-400/30 hover:bg-red-400/[0.08] hover:text-red-300'
           : tone === 'accent'
-            ? 'border-ayanami-accent/20 bg-ayanami-accent/[0.07] text-ayanami-highlight hover:border-ayanami-accent/35 hover:bg-ayanami-accent/[0.12]'
-            : 'border-white/[0.06] text-slate-500 hover:border-white/[0.12] hover:bg-white/[0.05] hover:text-slate-200'
+            ? 'border-ayanami-accent/30 bg-ayanami-accent/[0.08] text-ayanami-highlight hover:border-ayanami-accent/45 hover:bg-ayanami-accent/[0.14]'
+            : 'border-ayanami-line/45 text-ayanami-accent hover:border-ayanami-accent/35 hover:bg-white/[0.04] hover:text-ayanami-highlight'
       }`}
     >
       {children}
@@ -161,17 +161,19 @@ function StatCard({
   icon: ReactNode
 }): JSX.Element {
   return (
-    <div className="rounded-2xl border border-ayanami-line/80 bg-[#12151b]/80 p-4">
+    <div className="px-5 py-5">
       <div className="flex items-center justify-between">
-        <p className="text-[8.5px] font-semibold uppercase tracking-[0.22em] text-slate-600">
+        <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-ayanami-accent">
           {label}
         </p>
-        <span className="text-slate-600">{icon}</span>
+        <span className="text-ayanami-accent">{icon}</span>
       </div>
-      <p className="mt-2.5 font-display text-[21px] font-semibold tabular-nums tracking-[-0.02em] text-slate-100">
+      <p className="mt-3 text-[28px] font-semibold leading-none tracking-[-0.02em] text-ayanami-white">
         {value}
       </p>
-      <p className="mt-1 text-[9px] text-slate-600">{detail}</p>
+      <p className="mt-3 truncate text-[10.5px] text-ayanami-accent/85" title={detail}>
+        {detail}
+      </p>
     </div>
   )
 }
@@ -194,10 +196,19 @@ function DownloadCard({
   onRetryPostprocess: () => void
 }): JSX.Element {
   const status = STATUS_META[item.status]
-  const percent = Math.max(0, Math.min(100, item.progress))
+  const merging = item.phase === 'merge'
+  const mergePercent =
+    merging && item.totalBytes && item.mergeProcessedBytes !== undefined
+      ? Math.max(0, Math.min(100, (item.mergeProcessedBytes / item.totalBytes) * 100))
+      : null
+  const rawPercent = mergePercent ?? Math.max(0, Math.min(100, item.progress))
+  const percent = rawPercent >= 99.95 ? 100 : rawPercent
   const total = item.totalBytes
-  const transferLine =
-    total && total > 0
+  const transferLine = merging
+    ? item.totalBytes
+      ? `${formatBytes(item.mergeProcessedBytes ?? 0)} merged of ${formatBytes(item.totalBytes)}`
+      : `${formatBytes(item.mergeProcessedBytes ?? 0)} merged`
+    : total && total > 0
       ? `${formatBytes(item.downloadedBytes)} of ${formatBytes(total)}`
       : item.downloadedBytes > 0
         ? `${formatBytes(item.downloadedBytes)} downloaded`
@@ -206,15 +217,15 @@ function DownloadCard({
     item.status === 'complete' && item.postprocessStatus !== 'idle'
 
   return (
-    <article className="group rounded-2xl border border-ayanami-line/80 bg-gradient-to-b from-[#141820] to-[#11141a] p-4 transition hover:border-[#313846] sm:p-5">
-      <div className="flex flex-wrap items-start gap-3">
+    <article className="group rounded-[10px] border border-ayanami-line/45 bg-ayanami-card/70 p-5 transition-colors hover:border-ayanami-accent/30">
+      <div className="flex flex-wrap items-start gap-3.5">
         <span
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] ${
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border ${
             item.status === 'error'
-              ? 'border-red-400/20 bg-red-400/[0.07] text-red-300/80'
+              ? 'border-red-400/25 bg-red-400/[0.07] text-red-300'
               : item.status === 'complete'
-                ? 'border-emerald-400/20 bg-emerald-400/[0.06] text-emerald-300/80'
-                : 'border-ayanami-accent/20 bg-ayanami-accent/[0.07] text-ayanami-accent'
+                ? 'border-emerald-400/25 bg-emerald-400/[0.06] text-emerald-300'
+                : 'border-ayanami-line/60 bg-ayanami-card-2 text-ayanami-accent-strong'
           }`}
         >
           {item.downloadType === 'torrent' ? (
@@ -226,7 +237,7 @@ function DownloadCard({
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="max-w-full truncate text-[12.5px] font-semibold text-slate-100">
+            <h3 className="max-w-full truncate text-[14px] font-semibold text-ayanami-white">
               {item.title}
             </h3>
             <Badge>{item.downloadType === 'torrent' ? 'Torrent' : 'HTTP'}</Badge>
@@ -239,19 +250,28 @@ function DownloadCard({
               {RELEASE_LABELS[item.releaseType]}
             </Badge>
           </div>
-          <p className="mt-1 truncate text-[9px] text-slate-600" title={item.filePath ?? item.savePath}>
+          <p
+            className="mt-1.5 truncate text-[10px] text-ayanami-accent/60"
+            title={item.filePath ?? item.savePath}
+          >
             {item.filePath ?? item.savePath}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className={`inline-flex items-center gap-1.5 text-[9px] font-semibold ${status.tone}`}>
-            <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
-            {status.label}
+        <div className="flex items-center gap-2.5">
+          <span
+            className={`inline-flex items-center gap-1.5 text-[10px] font-medium ${
+              merging ? STATUS_META.downloading.tone : status.tone
+            }`}
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${merging ? STATUS_META.downloading.dot : status.dot}`}
+            />
+            {merging ? 'Merging parts' : status.label}
           </span>
 
           <div className="flex items-center gap-1.5">
-            {(item.status === 'downloading' || item.status === 'queued') && (
+            {(item.status === 'downloading' || item.status === 'queued') && !merging && (
               <IconButton label="Pause download" onClick={onPause} disabled={busy}>
                 <PauseIcon className="h-3.5 w-3.5" />
               </IconButton>
@@ -261,12 +281,7 @@ function DownloadCard({
                 <PlayIcon className="h-3.5 w-3.5" />
               </IconButton>
             )}
-            {item.status === 'complete' && (
-              <IconButton label="Open download folder" onClick={onOpenFolder} disabled={busy}>
-                <FolderIcon className="h-3.5 w-3.5" />
-              </IconButton>
-            )}
-            {item.status === 'error' && (
+            {(item.status === 'complete' || item.status === 'error') && (
               <IconButton label="Open download folder" onClick={onOpenFolder} disabled={busy}>
                 <FolderIcon className="h-3.5 w-3.5" />
               </IconButton>
@@ -280,69 +295,85 @@ function DownloadCard({
                 <RefreshIcon className="h-3.5 w-3.5" />
               </IconButton>
             )}
-            <IconButton label="Remove download" onClick={onRemove} disabled={busy} tone="danger">
+            <IconButton
+              label={merging ? 'Wait for merge to finish' : 'Remove download'}
+              onClick={onRemove}
+              disabled={busy || merging}
+              tone="danger"
+            >
               <TrashIcon className="h-3.5 w-3.5" />
             </IconButton>
           </div>
         </div>
       </div>
 
-      <div className="mt-3.5 flex items-center gap-3">
-        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.05]">
+      <div className="mt-4 flex items-center gap-3">
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ayanami-ink">
           <div
-            className={`h-full rounded-full bg-gradient-to-r transition-[width] duration-500 ${status.bar} ${
-              item.status === 'downloading' ? 'progress-shimmer' : ''
-            }`}
+            className={`h-full rounded-full bg-gradient-to-r transition-[width] duration-500 ${
+              merging ? STATUS_META.downloading.bar : status.bar
+            } ${item.status === 'downloading' && !merging ? 'progress-shimmer' : ''}`}
             style={{ width: `${percent}%` }}
           />
         </div>
-        <span className="w-10 text-right text-[9.5px] font-medium tabular-nums text-slate-400">
-          {percent.toFixed(item.status === 'downloading' ? 1 : 0)}%
+        <span className="w-11 text-right text-[10px] font-medium tabular-nums text-ayanami-accent">
+          {merging ? `${Math.round(percent)}%` : percent.toFixed(item.status === 'downloading' ? 1 : 0)}
+          %
         </span>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-[9px] sm:grid-cols-4">
+      <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-[10px] sm:grid-cols-4">
         <div>
-          <p className="text-[8px] uppercase tracking-[0.16em] text-slate-600">Transferred</p>
-          <p className="mt-0.5 truncate tabular-nums text-slate-400">{transferLine}</p>
+          <p className="text-[8.5px] font-semibold uppercase tracking-[0.16em] text-ayanami-accent/55">
+            {merging ? 'Merged' : 'Transferred'}
+          </p>
+          <p className="mt-1 truncate tabular-nums text-ayanami-highlight/85">{transferLine}</p>
         </div>
         <div>
-          <p className="text-[8px] uppercase tracking-[0.16em] text-slate-600">Download</p>
-          <p className="mt-0.5 tabular-nums text-ayanami-highlight/80">
-            {formatSpeed(item.downloadSpeed)}
+          <p className="text-[8.5px] font-semibold uppercase tracking-[0.16em] text-ayanami-accent/55">
+            Download
+          </p>
+          <p className="mt-1 tabular-nums text-ayanami-highlight">
+            {merging ? '—' : formatSpeed(item.downloadSpeed)}
           </p>
         </div>
         <div>
-          <p className="text-[8px] uppercase tracking-[0.16em] text-slate-600">Upload</p>
-          <p className="mt-0.5 tabular-nums text-slate-400">{formatSpeed(item.uploadSpeed)}</p>
+          <p className="text-[8.5px] font-semibold uppercase tracking-[0.16em] text-ayanami-accent/55">
+            Upload
+          </p>
+          <p className="mt-1 tabular-nums text-ayanami-highlight/85">
+            {merging ? '—' : formatSpeed(item.uploadSpeed)}
+          </p>
         </div>
         <div>
-          <p className="text-[8px] uppercase tracking-[0.16em] text-slate-600">ETA</p>
-          <p className="mt-0.5 tabular-nums text-slate-400">
-            {item.status === 'downloading' ? formatEta(item.etaSeconds) : '—'}
+          <p className="text-[8.5px] font-semibold uppercase tracking-[0.16em] text-ayanami-accent/55">
+            ETA
+          </p>
+          <p className="mt-1 tabular-nums text-ayanami-highlight/85">
+            {item.status === 'downloading' && !merging ? formatEta(item.etaSeconds) : '—'}
           </p>
         </div>
       </div>
 
       {postprocessVisible && (
-        <div className="mt-3 flex items-start gap-2 rounded-xl border border-white/[0.055] bg-white/[0.018] px-3 py-2.5">
+        <div className="mt-4 flex items-start gap-2 rounded-lg border border-ayanami-line/45 bg-ayanami-card-2/35 px-3 py-2.5">
           {isPostprocessBusy(item.postprocessStatus) ? (
-            <Spinner className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ayanami-accent" />
+            <Spinner className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ayanami-accent-strong" />
           ) : item.postprocessStatus === 'error' ? (
             <AlertCircleIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-300" />
           ) : (
             <CheckIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300/80" />
           )}
-          <p className={`text-[9.5px] leading-5 ${postprocessTone(item.postprocessStatus)}`}>
+          <p className={`text-[10px] leading-5 ${postprocessTone(item.postprocessStatus)}`}>
             {item.postprocessMessage ?? 'Post-processing…'}
           </p>
         </div>
       )}
 
       {item.status === 'error' && item.errorMessage && (
-        <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-400/15 bg-red-400/[0.04] px-3 py-2.5">
+        <div className="mt-4 flex items-start gap-2 rounded-lg border border-red-400/20 bg-red-400/[0.05] px-3 py-2.5">
           <AlertCircleIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-300" />
-          <p className="text-[9.5px] leading-5 text-red-200/80">{item.errorMessage}</p>
+          <p className="text-[10px] leading-5 text-red-200/85">{item.errorMessage}</p>
         </div>
       )}
     </article>
@@ -363,25 +394,28 @@ function FolderRow({
   onChange: () => void
 }): JSX.Element {
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-white/[0.055] bg-[#0d1016]/70 p-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-500">
-          {label}
-        </p>
-        <p className="mt-1 truncate text-[10px] text-slate-300" title={path}>
-          {path}
-        </p>
-        <p className="mt-0.5 text-[8.5px] text-slate-600">{description}</p>
+    <div className="rounded-[10px] bg-[#122c53] px-5 py-4">
+      <div className="flex items-start gap-3">
+        <FolderIcon className="mt-0.5 h-4 w-4 shrink-0 text-ayanami-accent" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-ayanami-accent">
+            {label}
+          </p>
+          <p className="mt-2 truncate text-[15px] text-ayanami-white" title={path}>
+            {path}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onChange}
+          disabled={busy}
+          className="inline-flex h-[34px] shrink-0 items-center justify-center gap-1.5 rounded-[7px] border border-[#5483b3] px-4 text-[11px] font-medium text-ayanami-highlight transition hover:bg-ayanami-card-2/60 disabled:cursor-wait disabled:opacity-50"
+        >
+          {busy && <Spinner className="h-3 w-3" />}
+          Change
+        </button>
       </div>
-      <button
-        type="button"
-        onClick={onChange}
-        disabled={busy}
-        className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 self-start rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 text-[9.5px] font-medium text-slate-300 transition hover:border-ayanami-accent/30 hover:bg-ayanami-accent/[0.06] hover:text-white disabled:cursor-wait disabled:opacity-50 sm:self-auto"
-      >
-        {busy ? <Spinner className="h-3 w-3" /> : <FolderIcon className="h-3 w-3" />}
-        Change
-      </button>
+      <p className="mt-2 pl-7 text-[10.5px] text-ayanami-accent/85">{description}</p>
     </div>
   )
 }
@@ -482,21 +516,21 @@ function AddDownloadModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-download-title"
-        className="modal-card relative flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#12151b] shadow-[0_40px_120px_-20px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.04)]"
+        className="modal-card relative flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-[14px] border border-ayanami-line/70 bg-[#0a1a2b] shadow-[0_40px_120px_-20px_rgba(0,0,0,0.9)]"
       >
         <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-ayanami-accent/40 to-transparent" />
         <div className="flex items-start gap-4 px-6 pb-4 pt-6">
           <div className="min-w-0 flex-1">
-            <p className="text-[9px] font-semibold uppercase tracking-[0.28em] text-ayanami-accent/75">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.24em] text-ayanami-accent">
               New transfer
             </p>
             <h2
               id="add-download-title"
-              className="mt-2 font-display text-[22px] font-semibold tracking-[-0.025em] text-white"
+              className="mt-2 text-[24px] font-semibold tracking-[-0.02em] text-ayanami-white"
             >
               Add a download
             </h2>
-            <p className="mt-1 text-[11px] leading-5 text-slate-500">
+            <p className="mt-1.5 text-[12px] leading-5 text-ayanami-accent">
               Magnet links, direct file URLs, and local .torrent files join the same queue.
             </p>
           </div>
@@ -505,7 +539,7 @@ function AddDownloadModal({
             onClick={onClose}
             disabled={busy}
             aria-label="Close add download dialog"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.06] text-slate-500 transition hover:bg-white/[0.05] hover:text-slate-200 disabled:opacity-40"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-ayanami-line/50 text-ayanami-accent transition hover:bg-white/[0.05] hover:text-ayanami-highlight disabled:opacity-40"
           >
             <CloseIcon className="h-4 w-4" />
           </button>
@@ -520,7 +554,7 @@ function AddDownloadModal({
           )}
 
           <label className="block">
-            <span className="mb-1.5 block text-[9px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+            <span className="mb-1.5 block text-[9px] font-semibold uppercase tracking-[0.18em] text-ayanami-accent/70">
               Link or magnet
             </span>
             <textarea
@@ -533,7 +567,7 @@ function AddDownloadModal({
               autoFocus
               spellCheck={false}
               placeholder="magnet:?xt=urn:btih:…  or  https://example.com/game.zip"
-              className="w-full resize-none rounded-xl border border-white/[0.07] bg-[#0d1016] px-3.5 py-3 font-mono text-[10.5px] leading-5 text-slate-200 outline-none transition placeholder:text-slate-600 focus:border-ayanami-accent/40 focus:ring-2 focus:ring-ayanami-accent/[0.08]"
+              className="w-full resize-none rounded-[10px] border border-ayanami-line/60 bg-ayanami-ink/70 px-3.5 py-3 font-mono text-[11px] leading-5 text-ayanami-highlight outline-none transition placeholder:text-ayanami-accent/45 focus:border-ayanami-accent/50"
             />
           </label>
 
@@ -542,7 +576,7 @@ function AddDownloadModal({
               type="button"
               onClick={() => void handlePickTorrent()}
               disabled={busy || pickerBusy}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 text-[9.5px] font-medium text-slate-300 transition hover:border-ayanami-accent/30 hover:bg-ayanami-accent/[0.06] hover:text-white disabled:cursor-wait disabled:opacity-50"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-ayanami-line/55 px-3 text-[10px] font-medium text-ayanami-accent transition hover:border-ayanami-accent/40 hover:text-ayanami-highlight disabled:cursor-wait disabled:opacity-50"
             >
               {pickerBusy ? <Spinner className="h-3 w-3" /> : <ArchiveIcon className="h-3 w-3" />}
               {torrentPath ? 'Choose another .torrent' : 'Choose .torrent file'}
@@ -550,7 +584,7 @@ function AddDownloadModal({
             {torrentPath && (
               <>
                 <span
-                  className="min-w-0 flex-1 truncate text-[9.5px] text-slate-400"
+                  className="min-w-0 flex-1 truncate text-[10px] text-ayanami-accent"
                   title={torrentPath}
                 >
                   {torrentName}
@@ -560,7 +594,7 @@ function AddDownloadModal({
                   onClick={() => setTorrentPath(null)}
                   disabled={busy}
                   aria-label="Remove selected torrent file"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/[0.06] text-slate-500 transition hover:bg-white/[0.05] hover:text-slate-200 disabled:opacity-40"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-ayanami-line/50 text-ayanami-accent transition hover:bg-white/[0.05] hover:text-ayanami-highlight disabled:opacity-40"
                 >
                   <CloseIcon className="h-3 w-3" />
                 </button>
@@ -569,8 +603,11 @@ function AddDownloadModal({
           </div>
 
           <label className="mt-4 block">
-            <span className="mb-1.5 block text-[9px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-              Title <span className="font-normal normal-case tracking-normal text-slate-600">(optional)</span>
+            <span className="mb-1.5 block text-[9px] font-semibold uppercase tracking-[0.18em] text-ayanami-accent/70">
+              Title{' '}
+              <span className="font-normal normal-case tracking-normal text-ayanami-accent/50">
+                (optional)
+              </span>
             </span>
             <input
               type="text"
@@ -578,12 +615,12 @@ function AddDownloadModal({
               onChange={(event) => setTitle(event.target.value)}
               maxLength={240}
               placeholder="Detected from the link when left empty"
-              className="h-10 w-full rounded-xl border border-white/[0.07] bg-[#0d1016] px-3.5 text-[11px] text-slate-200 outline-none transition placeholder:text-slate-600 focus:border-ayanami-accent/40 focus:ring-2 focus:ring-ayanami-accent/[0.08]"
+              className="h-10 w-full rounded-[10px] border border-ayanami-line/60 bg-ayanami-ink/70 px-3.5 text-[12px] text-ayanami-highlight outline-none transition placeholder:text-ayanami-accent/45 focus:border-ayanami-accent/50"
             />
           </label>
 
           <div className="mt-4">
-            <p className="mb-1.5 text-[9px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+            <p className="mb-1.5 text-[9px] font-semibold uppercase tracking-[0.18em] text-ayanami-accent/70">
               Release type
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -606,25 +643,25 @@ function AddDownloadModal({
                   type="button"
                   onClick={() => setReleaseType(option.value)}
                   aria-pressed={releaseType === option.value}
-                  className={`rounded-xl border p-3 text-left transition ${
+                  className={`rounded-[10px] border p-3 text-left transition ${
                     releaseType === option.value
-                      ? 'border-ayanami-accent/35 bg-ayanami-accent/[0.08]'
-                      : 'border-white/[0.06] bg-white/[0.018] hover:border-white/[0.12]'
+                      ? 'border-ayanami-accent/45 bg-ayanami-accent/[0.08]'
+                      : 'border-ayanami-line/45 bg-ayanami-card/40 hover:border-ayanami-accent/30'
                   }`}
                 >
-                  <span className="flex items-center gap-2 text-[10.5px] font-semibold text-slate-200">
+                  <span className="flex items-center gap-2 text-[11.5px] font-semibold text-ayanami-highlight">
                     <span
                       className={`flex h-4 w-4 items-center justify-center rounded-full border ${
                         releaseType === option.value
-                          ? 'border-ayanami-accent bg-ayanami-accent text-[#0b0e18]'
-                          : 'border-white/[0.14] text-transparent'
+                          ? 'border-ayanami-accent bg-ayanami-accent text-ayanami-ink'
+                          : 'border-ayanami-line text-transparent'
                       }`}
                     >
                       <CheckIcon className="h-2.5 w-2.5" strokeWidth={3} />
                     </span>
                     {option.label}
                   </span>
-                  <span className="mt-1.5 block pl-6 text-[9px] leading-4 text-slate-500">
+                  <span className="mt-1.5 block pl-6 text-[10px] leading-4 text-ayanami-accent">
                     {option.detail}
                   </span>
                 </button>
@@ -632,28 +669,30 @@ function AddDownloadModal({
             </div>
           </div>
 
-          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-white/[0.055] bg-white/[0.018] px-3.5 py-3">
-            <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
-            <p className="text-[9px] leading-5 text-slate-500">
-              Files are saved to <span className="text-slate-400">{settings.downloadDirectory}</span>.
+          <div className="mt-4 flex items-start gap-2.5 rounded-[10px] border border-ayanami-line/45 bg-ayanami-card/40 px-3.5 py-3">
+            <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-ayanami-accent/70" />
+            <p className="text-[10px] leading-5 text-ayanami-accent">
+              Files are saved to{' '}
+              <span className="text-ayanami-highlight">{settings.downloadDirectory}</span>.
               Pre-installed archives are unpacked into{' '}
-              <span className="text-slate-400">{settings.gamesDirectory}</span> after download.
+              <span className="text-ayanami-highlight">{settings.gamesDirectory}</span> after
+              download.
             </p>
           </div>
 
-          <div className="mt-5 flex flex-col-reverse gap-2.5 border-t border-white/[0.055] pt-4 sm:flex-row sm:justify-end">
+          <div className="mt-5 flex flex-col-reverse gap-2.5 border-t border-ayanami-line/45 pt-4 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={onClose}
               disabled={busy}
-              className="inline-flex h-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 text-[10.5px] font-medium text-slate-300 transition hover:bg-white/[0.06] disabled:opacity-50"
+              className="inline-flex h-10 items-center justify-center rounded-[10px] border border-ayanami-line/55 px-4 text-[11.5px] font-medium text-ayanami-accent transition hover:border-ayanami-accent/35 hover:text-ayanami-highlight disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={busy}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#a8c5e5] via-[#9db2ca] to-[#879cb5] px-4 text-[10.5px] font-semibold text-[#0b0e18] shadow-[0_12px_30px_-14px_rgba(135,156,181,0.65)] transition hover:brightness-105 active:scale-[0.985] disabled:cursor-wait disabled:opacity-70"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-ayanami-highlight px-4 text-[11.5px] font-semibold text-ayanami-ink transition hover:bg-white active:scale-[0.99] disabled:cursor-wait disabled:opacity-70"
             >
               {busy ? <Spinner className="h-4 w-4" /> : <PlusIcon className="h-4 w-4" />}
               {busy ? 'Adding…' : 'Start download'}
@@ -668,14 +707,14 @@ function AddDownloadModal({
 
 function DownloadSkeleton(): JSX.Element {
   return (
-    <div className="mt-5 space-y-3">
+    <div className="space-y-3">
       {Array.from({ length: 3 }).map((_, index) => (
         <div
           key={index}
-          className="rounded-2xl border border-ayanami-line/80 bg-[#12151b] p-4 sm:p-5"
+          className="rounded-[10px] border border-ayanami-line/45 bg-ayanami-card/70 p-5"
         >
-          <div className="flex items-center gap-3">
-            <div className="skeleton h-11 w-11 rounded-xl" />
+          <div className="flex items-center gap-3.5">
+            <div className="skeleton h-11 w-11 rounded-[10px]" />
             <div className="flex-1 space-y-2">
               <div className="skeleton h-3.5 w-2/5 rounded-full" />
               <div className="skeleton h-2.5 w-3/5 rounded-full" />
@@ -794,8 +833,13 @@ export function DownloadsView({ onToast }: DownloadsViewProps): JSX.Element {
 
   const handleRemove = useCallback(
     (item: DownloadQueueItem): void => {
+      if (item.phase === 'merge') return
       const confirmed = window.confirm(
-        `Remove “${item.title}” from Downloads?${item.status === 'complete' ? ' The downloaded files stay on disk.' : ' Incomplete files will be deleted.'}`
+        `Remove “${item.title}” from Downloads?${
+          item.status === 'complete'
+            ? ' The downloaded files stay on disk.'
+            : ' Incomplete files will be deleted.'
+        }`
       )
       if (!confirmed) return
       void runAction(item.id, () => window.ayanami.removeDownload(item.id))
@@ -845,74 +889,149 @@ export function DownloadsView({ onToast }: DownloadsViewProps): JSX.Element {
   return (
     <>
       <PageHeader
-        eyebrow="Transfers"
         title="Downloads"
-        description="A quiet queue for torrents, direct links, and everything that comes after."
+        description="A quiet queue for torrents, direct links, and everything after."
         aside={
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-[#a8c5e5] via-[#9db2ca] to-[#879cb5] px-4 text-[11.5px] font-semibold text-[#0b0e18] shadow-[0_14px_35px_-14px_rgba(135,156,181,0.6)] transition hover:brightness-105 active:scale-[0.985]"
+            className="inline-flex h-12 items-center gap-2.5 rounded-[10px] border border-ayanami-line/70 bg-ayanami-card-2 px-5 text-[13px] font-medium text-ayanami-highlight transition-colors hover:border-ayanami-accent/40 hover:bg-[#163761]"
           >
-            <PlusIcon className="h-4 w-4" />
+            <PlusIcon className="h-4 w-4" strokeWidth={1.9} />
             Add download
           </button>
         }
       />
 
       {loadError && !snapshot && (
-        <div className="mt-6 flex items-start gap-2.5 rounded-xl border border-red-400/15 bg-red-400/[0.035] px-4 py-3.5">
+        <div className="mb-6 flex items-start gap-2.5 rounded-[10px] border border-red-400/20 bg-red-400/[0.05] px-4 py-3.5">
           <AlertCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-red-300" />
           <div>
-            <p className="text-[10.5px] font-medium text-red-100/85">Downloads could not be loaded</p>
-            <p className="mt-0.5 text-[9.5px] leading-4 text-red-100/60">{loadError}</p>
+            <p className="text-[12px] font-medium text-red-100/90">Downloads could not be loaded</p>
+            <p className="mt-0.5 text-[11px] leading-4 text-red-100/65">{loadError}</p>
           </div>
         </div>
       )}
 
-      <div className="mt-7 grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatCard
-          label="Active"
-          value={String(stats.activeCount)}
-          detail={
-            stats.queuedCount > 0 ? `${formatCount(stats.queuedCount, 'transfer')} queued` : 'Two transfers run at once'
-          }
-          icon={<DownloadsIcon className="h-4 w-4" />}
-        />
-        <StatCard
-          label="Download"
-          value={formatSpeed(stats.downloadSpeed)}
-          detail="Combined across active transfers"
-          icon={<DownloadIcon className="h-4 w-4" />}
-        />
-        <StatCard
-          label="Upload"
-          value={formatSpeed(stats.uploadSpeed)}
-          detail="Torrent seeding and peer traffic"
-          icon={<WifiIcon className="h-4 w-4" />}
-        />
-        <StatCard
-          label="Completed"
-          value={String(stats.completeCount)}
-          detail={
-            stats.completeCount > 0 ? 'Files ready or post-processed' : 'Finished transfers land here'
-          }
-          icon={<CheckIcon className="h-4 w-4" />}
-        />
+      <div className="mt-1 grid grid-cols-1 overflow-hidden rounded-[10px] border border-[#183c66] bg-[#122c53] sm:grid-cols-2 xl:grid-cols-4">
+        <div className="bg-[#122c53]">
+          <StatCard
+            label="ACTIVE"
+            value={String(stats.activeCount)}
+            detail={
+              stats.queuedCount > 0
+                ? `${formatCount(stats.queuedCount, 'transfer')} queued`
+                : 'Two transfers run at once'
+            }
+            icon={<DownloadsIcon className="h-4 w-4" />}
+          />
+        </div>
+        <div className="bg-[#122c53]">
+          <StatCard
+            label="DOWNLOAD"
+            value={stats.downloadSpeed > 0 ? formatSpeed(stats.downloadSpeed) : '—'}
+            detail="Combined across active transfers"
+            icon={<DownloadIcon className="h-4 w-4" />}
+          />
+        </div>
+        <div className="bg-[#122c53]">
+          <StatCard
+            label="UPLOAD"
+            value={stats.uploadSpeed > 0 ? formatSpeed(stats.uploadSpeed) : '—'}
+            detail="Torrent seeding and peer traffic"
+            icon={<WifiIcon className="h-4 w-4" />}
+          />
+        </div>
+        <div className="bg-[#122c53]">
+          <StatCard
+            label="COMPLETED"
+            value={String(stats.completeCount)}
+            detail={
+              stats.completeCount > 0
+                ? 'Files ready or post-processed'
+                : 'Finished transfers land here'
+            }
+            icon={<CheckIcon className="h-4 w-4" />}
+          />
+        </div>
       </div>
 
+      <section className="mt-6 overflow-hidden rounded-[14px] border border-[#183c66] bg-[#021024]">
+        <div className="flex items-center justify-between gap-3 px-5 py-4">
+          <h2 className="text-[16px] font-semibold tracking-[-0.01em] text-ayanami-white">Queue</h2>
+          <span className="rounded-full border border-ayanami-line/50 bg-ayanami-card-2/45 px-4 py-1.5 text-[11px] text-ayanami-accent">
+            {items.length > 0 ? formatCount(items.length, 'transfer') : 'Empty'}
+          </span>
+        </div>
+
+        <div className="px-5 pb-5">
+          {loading && !snapshot ? (
+            <DownloadSkeleton />
+          ) : items.length === 0 ? (
+            <div className="rounded-[10px] border border-dashed border-ayanami-line/50 px-6 py-12 text-center">
+              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-[12px] border border-ayanami-line/60 bg-ayanami-card-2 text-ayanami-accent-strong">
+                <DownloadsIcon className="h-6 w-6" />
+              </span>
+              <h3 className="mt-5 text-[23px] font-semibold tracking-[-0.02em] text-ayanami-white">
+                No transfers yet
+              </h3>
+              <p className="mx-auto mt-2.5 max-w-xl text-[12.5px] leading-[20px] text-ayanami-accent">
+                Paste a magnet link or a direct download URL. Ayanami keeps the queue moving,
+                unpacks pre-installed archives, and opens repack installers when they finish.
+              </p>
+              <button
+                type="button"
+                onClick={() => setAddOpen(true)}
+                className="mt-6 inline-flex h-11 items-center gap-2 rounded-lg bg-ayanami-highlight px-5 text-[13px] font-semibold text-ayanami-ink transition hover:bg-white active:scale-[0.99]"
+              >
+                <PlusIcon className="h-4 w-4" strokeWidth={2} />
+                Add your first download
+              </button>
+              <div className="mt-7 flex flex-wrap items-center justify-center gap-2">
+                <span className="rounded-full bg-ayanami-card-2 px-3 py-1.5 text-[10.5px] text-ayanami-accent">
+                  Torrent + magnet
+                </span>
+                <span className="rounded-full bg-ayanami-card-2 px-3 py-1.5 text-[10.5px] text-ayanami-accent">
+                  4-part HTTP
+                </span>
+                <span className="rounded-full bg-ayanami-card-2 px-3 py-1.5 text-[10.5px] text-ayanami-accent">
+                  Auto-extract
+                </span>
+                <span className="rounded-full bg-ayanami-card-2 px-3 py-1.5 text-[10.5px] text-ayanami-accent">
+                  Installer launch
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {items.map((item) => (
+                <DownloadCard
+                  key={item.id}
+                  item={item}
+                  busy={busyIds.has(item.id)}
+                  onPause={() => handlePause(item)}
+                  onResume={() => handleResume(item)}
+                  onRemove={() => handleRemove(item)}
+                  onOpenFolder={() => handleOpenFolder(item)}
+                  onRetryPostprocess={() => handleRetryPostprocess(item)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
       {settings && (
-        <section className="mt-4 rounded-2xl border border-ayanami-line/80 bg-[#12151b]/70 p-3">
-          <div className="mb-2.5 flex items-center gap-2 px-0.5">
-            <FolderIcon className="h-3.5 w-3.5 text-ayanami-accent/70" />
-            <p className="text-[8.5px] font-semibold uppercase tracking-[0.22em] text-slate-500">
+        <section className="mt-8">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+            <h2 className="text-[18px] font-semibold tracking-[-0.01em] text-ayanami-white">
               Folders
-            </p>
-            <span className="ml-auto text-[8.5px] text-slate-600">
+            </h2>
+            <p className="text-[11px] text-ayanami-accent/75">
               Post-download rules apply automatically
-            </span>
+            </p>
           </div>
-          <div className="grid gap-2 lg:grid-cols-2">
+          <div className="mt-4 grid gap-5 lg:grid-cols-2">
             <FolderRow
               label="Downloads"
               description="Archives, installers, and torrent payloads are saved here."
@@ -929,66 +1048,6 @@ export function DownloadsView({ onToast }: DownloadsViewProps): JSX.Element {
             />
           </div>
         </section>
-      )}
-
-      <div className="mb-4 mt-7 flex items-center justify-between">
-        <p className="text-[9px] font-semibold uppercase tracking-[0.26em] text-slate-500">
-          Queue
-        </p>
-        <p className="text-[10px] tabular-nums text-slate-600">
-          {items.length > 0 ? formatCount(items.length, 'transfer') : 'Empty'}
-        </p>
-      </div>
-
-      {loading && !snapshot ? (
-        <DownloadSkeleton />
-      ) : items.length === 0 ? (
-        <section className="relative overflow-hidden rounded-[26px] border border-dashed border-[#2b313c] bg-[#11141a]/55 px-6 py-14 text-center">
-          <div className="pointer-events-none absolute left-1/2 top-4 h-64 w-96 -translate-x-1/2 rounded-full bg-ayanami-accent/[0.07] blur-3xl" />
-          <div className="relative">
-            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-ayanami-accent/20 bg-ayanami-accent/[0.07] text-ayanami-accent shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
-              <DownloadsIcon className="h-6 w-6" />
-            </span>
-            <h2 className="mt-5 font-display text-xl font-semibold tracking-[-0.02em] text-white">
-              No transfers yet
-            </h2>
-            <p className="mx-auto mt-2.5 max-w-md text-[11.5px] leading-6 text-slate-400">
-              Paste a magnet link or a direct download URL. Ayanami keeps the queue moving,
-              unpacks pre-installed archives, and opens repack installers when they finish.
-            </p>
-            <div className="mt-6 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
-              <button
-                type="button"
-                onClick={() => setAddOpen(true)}
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-[#a8c5e5] via-[#9db2ca] to-[#879cb5] px-4 text-[11.5px] font-semibold text-[#0b0e18] shadow-[0_12px_30px_-14px_rgba(135,156,181,0.65)] transition hover:brightness-105 active:scale-[0.985]"
-              >
-                <PlusIcon className="h-4 w-4" />
-                Add your first download
-              </button>
-            </div>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-2 text-[9px] text-slate-600">
-              <Badge>Torrent + magnet</Badge>
-              <Badge>4-part HTTP</Badge>
-              <Badge>Auto-extract</Badge>
-              <Badge>Installer launch</Badge>
-            </div>
-          </div>
-        </section>
-      ) : (
-        <div className="space-y-3">
-          {items.map((item) => (
-            <DownloadCard
-              key={item.id}
-              item={item}
-              busy={busyIds.has(item.id)}
-              onPause={() => handlePause(item)}
-              onResume={() => handleResume(item)}
-              onRemove={() => handleRemove(item)}
-              onOpenFolder={() => handleOpenFolder(item)}
-              onRetryPostprocess={() => handleRetryPostprocess(item)}
-            />
-          ))}
-        </div>
       )}
 
       {addOpen && settings && (

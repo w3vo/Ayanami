@@ -18,6 +18,7 @@ import type {
   ProviderStatus,
   QueueDownloadResult,
   SaveBackup,
+  SaveFolderCandidate,
   SaveRestoreResult,
   SaveSyncEvent,
   SaveSyncResult,
@@ -34,6 +35,7 @@ export interface AyanamiAPI {
   launchGame: (gameId: number) => Promise<Game>
   pickExecutable: () => Promise<string | null>
   pickSaveFolder: () => Promise<string | null>
+  discoverSaveFolders: (gameId: number) => Promise<SaveFolderCandidate[]>
   onGameStatusChanged: (listener: (event: GameStatusEvent) => void) => () => void
   getDriveStatus: () => Promise<DriveStatus>
   connectDrive: () => Promise<DriveStatus>

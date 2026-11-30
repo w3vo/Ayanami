@@ -62,27 +62,57 @@ export function hasOnlineKeywords(game: Pick<StoreGame, 'title'>): boolean {
   return ONLINE_KEYWORD_PATTERN.test(game.title)
 }
 
+export type EffectiveOnlineStatus = 'online-fix' | 'keyword' | 'offline'
+
+/**
+ * Single precedence rule for online availability: an online-fix.me match wins,
+ * then a co-op/multiplayer/online title keyword, otherwise offline. Badges and
+ * filters both go through this helper so they can never disagree.
+ */
+export function resolveOnlineStatus(
+  game: Pick<StoreGame, 'onlineStatus' | 'onlineByKeyword'>
+): EffectiveOnlineStatus {
+  if (game.onlineStatus === 'online-fix') return 'online-fix'
+  if (game.onlineByKeyword) return 'keyword'
+  return 'offline'
+}
+
+export type OnlineFilterBucket = 'online' | 'unchecked' | 'offline'
+
+/** Buckets used by the Store filters; an unverified title is "unchecked". */
+export function onlineStatusBucket(
+  game: Pick<StoreGame, 'onlineStatus' | 'onlineCheckedAt' | 'onlineByKeyword'>
+): OnlineFilterBucket {
+  if (resolveOnlineStatus(game) !== 'offline') return 'online'
+  return game.onlineCheckedAt === null ? 'unchecked' : 'offline'
+}
+
 export function isOnlineAvailable(
   game: Pick<StoreGame, 'onlineStatus' | 'onlineByKeyword'>
 ): boolean {
-  return game.onlineByKeyword || game.onlineStatus === 'online-fix'
+  return resolveOnlineStatus(game) !== 'offline'
 }
 
 export function isOnlinePending(
-  game: Pick<StoreGame, 'onlineCheckedAt' | 'onlineByKeyword'>
+  game: Pick<StoreGame, 'onlineStatus' | 'onlineCheckedAt' | 'onlineByKeyword'>
 ): boolean {
-  return !game.onlineByKeyword && game.onlineCheckedAt === null
+  return onlineStatusBucket(game) === 'unchecked'
 }
 
 export function onlineStatusMeta(
   game: Pick<StoreGame, 'onlineStatus' | 'onlineCheckedAt' | 'onlineByKeyword'>,
   checking = false
 ): OnlineStatusPresentation {
-  if (game.onlineStatus === 'online-fix') return ONLINE_STATUS_META['online-fix']
-  if (game.onlineByKeyword) return ONLINE_KEYWORD_META
-  if (checking) return ONLINE_CHECKING_META
-  if (game.onlineCheckedAt === null) return ONLINE_UNCHECKED_META
-  return ONLINE_STATUS_META.offline
+  switch (resolveOnlineStatus(game)) {
+    case 'online-fix':
+      return ONLINE_STATUS_META['online-fix']
+    case 'keyword':
+      return ONLINE_KEYWORD_META
+    default:
+      if (checking) return ONLINE_CHECKING_META
+      if (game.onlineCheckedAt === null) return ONLINE_UNCHECKED_META
+      return ONLINE_STATUS_META.offline
+  }
 }
 
 export function isOnlineStatus(value: unknown): value is OnlineStatus {

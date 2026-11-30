@@ -4,6 +4,7 @@ import type {
   DownloadQueueItem,
   DownloadSettings,
   DownloadUpdateEvent,
+  GameStatusEvent,
   NewDownloadInput,
   QueueDownloadResult,
   ReleaseType,
@@ -18,6 +19,7 @@ import {
 } from './http'
 import { Postprocessor } from './postprocess'
 import { DownloadRepository } from './repository'
+import { GameRepository } from '../db'
 import { DownloadSettingsStore } from './settings'
 import {
   TorrentDownloadTask,
@@ -25,6 +27,7 @@ import {
   type TorrentTaskProgress
 } from './torrent'
 import { isLandingPageError } from './resolver'
+import { cleanCatalogTitle, lookupSteamGame } from '../metadata/steam'
 
 const MAX_ACTIVE_DOWNLOADS = 2
 const PERSIST_INTERVAL_MS = 1_500
@@ -49,6 +52,15 @@ interface ActiveDownload {
   lastBytes: number
   lastSampleAt: number
   speed: number
+}
+
+/**
+ * Repository updates only persist durable columns; the merge phase is a
+ * transient, in-memory hint that must survive the patch round trip.
+ */
+type QueuePatch = Parameters<DownloadRepository['update']>[1] & {
+  phase?: DownloadQueueItem['phase']
+  mergeProcessedBytes?: number
 }
 
 function isPausedError(error: unknown): boolean {
@@ -100,6 +112,11 @@ function normalizeReleaseType(value: unknown): ReleaseType {
  */
 export class DownloadManager {
   private readonly items = new Map<number, DownloadQueueItem>()
+  /** Tracks delayed cleanups so shutdown can flush them instead of leaking. */
+  private readonly pendingCleanup = new Map<
+    ReturnType<typeof setTimeout>,
+    ActiveDownload['task']
+  >()
   private readonly active = new Map<number, ActiveDownload>()
   private readonly mirrorLists = new Map<number, string[]>()
   private readonly lastPersistAt = new Map<number, number>()
@@ -114,7 +131,9 @@ export class DownloadManager {
     private readonly repository: DownloadRepository,
     private readonly settings: DownloadSettingsStore,
     private readonly postprocessor: Postprocessor,
-    private readonly broadcast: (event: DownloadUpdateEvent) => void
+    private readonly broadcast: (event: DownloadUpdateEvent) => void,
+    private readonly gameRepository?: GameRepository,
+    private readonly broadcastGame?: (event: GameStatusEvent) => void
   ) {
     for (const item of repository.list()) {
       this.items.set(item.id, item)
@@ -122,6 +141,21 @@ export class DownloadManager {
   }
 
   initialize(): void {
+    // A crash or force-kill leaves rows persisted as "downloading" with no
+    // active task. Requeue them so the queue can resume instead of showing a
+    // permanently stuck transfer.
+    for (const item of [...this.items.values()]) {
+      if (item.status !== 'downloading') continue
+      this.patch(item.id, {
+        status: 'queued',
+        downloadSpeed: 0,
+        uploadSpeed: 0,
+        etaSeconds: null,
+        phase: undefined,
+        mergeProcessedBytes: undefined,
+        updatedAt: new Date().toISOString()
+      })
+    }
     this.startQueued()
   }
 
@@ -269,6 +303,7 @@ export class DownloadManager {
   pause(id: number): DownloadQueueItem {
     const item = this.items.get(id)
     if (!item) throw new Error('That download no longer exists.')
+    if (item.phase === 'merge') return item
     if (item.status !== 'downloading' && item.status !== 'queued') return item
 
     const active = this.active.get(id)
@@ -282,6 +317,8 @@ export class DownloadManager {
       downloadSpeed: 0,
       uploadSpeed: 0,
       etaSeconds: null,
+      phase: undefined,
+      mergeProcessedBytes: undefined,
       updatedAt: new Date().toISOString()
     })
     this.startQueued()
@@ -323,6 +360,9 @@ export class DownloadManager {
   remove(id: number): void {
     const item = this.items.get(id)
     if (!item) return
+    if (item.phase === 'merge') {
+      throw new Error('Wait for the file merge to finish before removing this download.')
+    }
 
     const active = this.active.get(id)
     if (active) {
@@ -330,7 +370,11 @@ export class DownloadManager {
       this.active.delete(id)
       if (item.status !== 'complete') {
         // Let active streams close before Windows tries to delete their files.
-        setTimeout(() => active.task.cleanup(), 600)
+        const timer = setTimeout(() => {
+          this.pendingCleanup.delete(timer)
+          active.task.cleanup()
+        }, 600)
+        this.pendingCleanup.set(timer, active.task)
       }
     }
 
@@ -351,6 +395,11 @@ export class DownloadManager {
 
   shutdown(): void {
     this.stopped = true
+    for (const [timer, task] of this.pendingCleanup) {
+      clearTimeout(timer)
+      task.cleanup()
+    }
+    this.pendingCleanup.clear()
     for (const [id, active] of this.active) {
       active.task.pause()
       const item = this.items.get(id)
@@ -389,13 +438,14 @@ export class DownloadManager {
     let normalActive = [...this.active.keys()].filter((id) => !this.immediate.has(id)).length
 
     for (const item of queued) {
+      if (this.active.has(item.id)) continue
       const captured = this.immediate.has(item.id)
       if (captured) {
-        if (this.active.size >= MAX_ACTIVE_DOWNLOADS + 1) break
-      } else if (normalActive >= MAX_ACTIVE_DOWNLOADS) {
-        continue
+        if (this.active.size >= MAX_ACTIVE_DOWNLOADS + 1) continue
+      } else {
+        if (normalActive >= MAX_ACTIVE_DOWNLOADS) continue
+        if (this.active.size >= MAX_ACTIVE_DOWNLOADS + 1) continue
       }
-      if (this.active.has(item.id)) continue
       this.startItem(item)
       if (!captured) normalActive += 1
     }
@@ -408,6 +458,8 @@ export class DownloadManager {
       downloadSpeed: 0,
       uploadSpeed: 0,
       etaSeconds: null,
+      phase: undefined,
+      mergeProcessedBytes: undefined,
       updatedAt: new Date().toISOString()
     })
 
@@ -483,7 +535,16 @@ export class DownloadManager {
   }
 
   private handleHttpProgress(id: number, progress: HttpTaskProgress): void {
-    this.applyProgress(id, progress.downloadedBytes, progress.totalBytes, null, null, null)
+    this.applyProgress(
+      id,
+      progress.downloadedBytes,
+      progress.totalBytes,
+      null,
+      null,
+      null,
+      progress.phase,
+      progress.mergeProcessedBytes
+    )
   }
 
   private handleTorrentProgress(id: number, progress: TorrentTaskProgress): void {
@@ -503,7 +564,9 @@ export class DownloadManager {
     totalBytes: number | null,
     reportedDownloadSpeed: number | null,
     reportedUploadSpeed: number | null,
-    reportedEta: number | null
+    reportedEta: number | null,
+    phase?: 'download' | 'merge',
+    mergeProcessedBytes?: number
   ): void {
     const item = this.items.get(id)
     const active = this.active.get(id)
@@ -538,10 +601,12 @@ export class DownloadManager {
       {
         progress,
         downloadedBytes,
-        totalBytes: safeTotal,
+        totalBytes: safeTotal ?? item.totalBytes,
         downloadSpeed,
         uploadSpeed: reportedUploadSpeed ?? item.uploadSpeed,
         etaSeconds,
+        phase: phase === 'merge' ? 'merge' : undefined,
+        mergeProcessedBytes: phase === 'merge' ? (mergeProcessedBytes ?? 0) : undefined,
         updatedAt: new Date(now).toISOString()
       },
       false
@@ -559,6 +624,8 @@ export class DownloadManager {
       downloadSpeed: 0,
       uploadSpeed: 0,
       etaSeconds: null,
+      phase: undefined,
+      mergeProcessedBytes: undefined,
       filePath: filePath ?? item.filePath,
       errorMessage: null,
       postprocessStatus: 'pending',
@@ -582,6 +649,8 @@ export class DownloadManager {
       downloadSpeed: 0,
       uploadSpeed: 0,
       etaSeconds: null,
+      phase: undefined,
+      mergeProcessedBytes: undefined,
       errorMessage: message,
       updatedAt: new Date().toISOString()
     })
@@ -607,6 +676,15 @@ export class DownloadManager {
         postprocessMessage: result.message,
         updatedAt: new Date().toISOString()
       })
+
+      if (
+        result.status === 'ready' &&
+        result.mainExecutable &&
+        item.releaseType === 'preinstalled' &&
+        this.gameRepository
+      ) {
+        void this.autoAddGame(item, result.mainExecutable)
+      }
     } catch (error) {
       if (!this.items.has(item.id)) return
       const message = error instanceof Error ? error.message : String(error)
@@ -618,9 +696,48 @@ export class DownloadManager {
     }
   }
 
+  private async autoAddGame(item: DownloadQueueItem, exePath: string): Promise<void> {
+    if (!this.gameRepository) return
+    const existing = this.gameRepository.listGames().some((game) => game.exePath === exePath)
+    if (existing) return
+
+    const cleanedTitle = cleanCatalogTitle(item.title)
+    let metadata: Awaited<ReturnType<typeof lookupSteamGame>> = null
+    try {
+      metadata = await lookupSteamGame(cleanedTitle)
+    } catch {
+      metadata = null
+    }
+
+    try {
+      const created = this.gameRepository.addGame({
+        title: item.title.trim() || cleanedTitle || 'Downloaded game',
+        igdbId: null,
+        steamgriddbId: null,
+        coverUrl: metadata?.coverUrl ?? null,
+        heroUrl: metadata?.heroUrl ?? null,
+        exePath,
+        saveFolderPath: null,
+        synopsis: metadata?.synopsis ?? null,
+        genres: metadata?.genres ?? [],
+        releaseYear: metadata?.releaseYear ?? null,
+        developer: metadata?.developer ?? null,
+        publisher: metadata?.publisher ?? null,
+        steamAppId: metadata?.steamAppId ?? null,
+        metadataStatus: metadata ? 'ready' : 'missing'
+      })
+
+      if (this.broadcastGame) {
+        this.broadcastGame({ gameId: created.id, isRunning: false, game: created })
+      }
+    } catch {
+      // Auto-add is best-effort; the user can still add manually.
+    }
+  }
+
   private patch(
     id: number,
-    patch: Parameters<DownloadRepository['update']>[1],
+    patch: QueuePatch,
     persistImmediately = true
   ): DownloadQueueItem {
     const item = this.patchInMemory(id, patch)
@@ -629,10 +746,7 @@ export class DownloadManager {
     return item
   }
 
-  private patchInMemory(
-    id: number,
-    patch: Parameters<DownloadRepository['update']>[1]
-  ): DownloadQueueItem {
+  private patchInMemory(id: number, patch: QueuePatch): DownloadQueueItem {
     const current = this.items.get(id)
     if (!current) throw new Error('That download no longer exists.')
     const next = { ...current, ...patch } as DownloadQueueItem

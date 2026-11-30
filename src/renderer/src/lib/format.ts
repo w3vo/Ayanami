@@ -28,10 +28,10 @@ export function formatLastPlayed(isoDate: string | null): string {
   if (Number.isNaN(parsed.getTime())) return 'Unknown'
 
   const difference = Math.round((startOfDay(new Date()) - startOfDay(parsed)) / DAY_MS)
-  if (difference === 0) return 'Played today'
-  if (difference === 1) return 'Played yesterday'
+  if (difference === 0) return 'Last played today'
+  if (difference === 1) return 'Last played yesterday'
 
-  return `Played ${new Intl.DateTimeFormat('en-US', {
+  return `Last played ${new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric'

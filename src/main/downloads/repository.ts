@@ -82,7 +82,9 @@ const PATCH_COLUMNS: Record<keyof DownloadPatch, string> = {
 
 function normalizeTimestamp(value: string | null): string | null {
   if (!value) return null
-  if (value.includes('T')) return value
+  if (value.includes('T')) {
+    return /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : `${value}Z`
+  }
   return `${value.replace(' ', 'T')}Z`
 }
 

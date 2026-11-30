@@ -24,6 +24,8 @@ const PROGRESS_INTERVAL_MS = 250
 interface DownloadState {
   version: 1
   url: string
+  /** Stable identity so a refreshed signed URL can still resume its file. */
+  resumeKey?: string
   totalBytes: number | null
   partCount: number
   etag: string | null
@@ -49,6 +51,9 @@ class RangeUnsupportedError extends Error {
 export interface HttpTaskProgress {
   downloadedBytes: number
   totalBytes: number | null
+  /** `merge` once all parts are on disk and they are being joined. */
+  phase?: 'download' | 'merge'
+  mergeProcessedBytes?: number
 }
 
 export interface HttpTaskCallbacks {
@@ -217,8 +222,17 @@ async function probeRemote(item: DownloadQueueItem, plan: SourcePlan): Promise<P
 }
 
 async function writeChunk(stream: ReturnType<typeof createWriteStream>, chunk: Uint8Array): Promise<void> {
+  if (stream.destroyed || stream.errored) {
+    throw stream.errored ?? new Error('The download stream closed unexpectedly.')
+  }
   await new Promise<void>((resolve, reject) => {
+    const onError = (error: Error): void => {
+      stream.off('error', onError)
+      reject(error)
+    }
+    stream.once('error', onError)
     stream.write(chunk, (error) => {
+      stream.off('error', onError)
       if (error) reject(error)
       else resolve()
     })
@@ -226,9 +240,24 @@ async function writeChunk(stream: ReturnType<typeof createWriteStream>, chunk: U
 }
 
 async function closeStream(stream: ReturnType<typeof createWriteStream>): Promise<void> {
+  if (stream.destroyed) {
+    throw stream.errored ?? new Error('The download stream closed before it finished.')
+  }
   await new Promise<void>((resolve, reject) => {
-    stream.once('error', reject)
-    stream.once('finish', resolve)
+    const onError = (error: Error): void => {
+      cleanup()
+      reject(error)
+    }
+    const onFinish = (): void => {
+      cleanup()
+      resolve()
+    }
+    const cleanup = (): void => {
+      stream.off('error', onError)
+      stream.off('finish', onFinish)
+    }
+    stream.once('error', onError)
+    stream.once('finish', onFinish)
     stream.end()
   })
 }
@@ -245,7 +274,10 @@ export class HttpDownloadTask {
   private statePath: string | null = null
   private partPaths: string[] = []
   private totalBytes: number | null = null
+  private resumeKey: string | null = null
   private downloadedBytes = 0
+  private mergeProcessedBytes = 0
+  private phase: 'download' | 'merge' = 'download'
   private lastReportAt = 0
   private requestUrl: string
   private requestHeaders: Record<string, string> = {}
@@ -296,10 +328,19 @@ export class HttpDownloadTask {
     )
     const itemPath = this.item.filePath
     const existingState = itemPath ? readState(`${itemPath}.ayanami.json`) : null
+    // Captured links are re-signed on every probe, so the raw URL is not a
+    // stable identity. The advertised name plus the total size is.
+    const resumeKey = `${requestedName}\u0000${probe.totalBytes ?? ''}`
+    this.resumeKey = resumeKey
+    const stateMatches = existingState
+      ? existingState.resumeKey
+        ? existingState.resumeKey === resumeKey
+        : existingState.url === this.item.sourceUri
+      : false
     const canResume =
       Boolean(itemPath) &&
       Boolean(existingState) &&
-      existingState?.url === this.item.sourceUri &&
+      stateMatches &&
       existingState?.totalBytes === probe.totalBytes
 
     const filePath = canResume
@@ -352,15 +393,21 @@ export class HttpDownloadTask {
     this.partPaths = Array.from({ length: partCount }, (_, index) => `${this.filePath}.ayanami.part${index}`)
 
     let state = canResume ? readState(this.statePath) : null
+    const stateMatches = state
+      ? state.resumeKey
+        ? state.resumeKey === this.resumeKey
+        : state.url === this.item.sourceUri
+      : false
     if (
       !state ||
       state.partCount !== partCount ||
       state.totalBytes !== totalBytes ||
-      state.url !== this.item.sourceUri
+      !stateMatches
     ) {
       state = {
         version: 1,
         url: this.item.sourceUri,
+        resumeKey: this.resumeKey ?? undefined,
         totalBytes,
         partCount,
         etag: probe.etag,
@@ -407,11 +454,17 @@ export class HttpDownloadTask {
 
     const finalPath = this.filePath
     const output = createWriteStream(finalPath, { flags: 'w' })
+    this.phase = 'merge'
+    this.mergeProcessedBytes = 0
+    this.report(true)
     try {
       for (const partPath of this.partPaths) {
         if (!existsSync(partPath)) throw new Error('A download part is missing.')
         for await (const chunk of createReadStream(partPath)) {
+          if (this.paused) throw new DownloadPausedError()
           if (!output.write(chunk)) await once(output, 'drain')
+          this.mergeProcessedBytes += chunk.length
+          this.report()
         }
       }
       await closeStream(output)
@@ -428,6 +481,8 @@ export class HttpDownloadTask {
     for (const partPath of this.partPaths) rmSync(partPath, { force: true })
     rmSync(this.statePath, { force: true })
     this.downloadedBytes = totalBytes
+    this.mergeProcessedBytes = totalBytes
+    this.phase = 'download'
     this.completed = true
     this.report(true)
   }
@@ -482,13 +537,11 @@ export class HttpDownloadTask {
 
         stream = createWriteStream(partPath, { flags: 'a' })
         const reader = response.body.getReader()
-        let received = 0
         while (true) {
           const { done, value } = await reader.read()
           if (done) break
           if (this.paused) throw new DownloadPausedError()
           if (!value) continue
-          received += value.length
           this.downloadedBytes += value.length
           await writeChunk(stream, value)
           this.report()
@@ -535,6 +588,7 @@ export class HttpDownloadTask {
         JSON.stringify({
           version: 1,
           url: this.item.sourceUri,
+          resumeKey: this.resumeKey ?? undefined,
           totalBytes: probe.totalBytes,
           partCount: 0,
           etag: probe.etag,
@@ -552,6 +606,7 @@ export class HttpDownloadTask {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       if (this.paused) throw new DownloadPausedError()
       offset = existsSync(temporaryPath) ? statSync(temporaryPath).size : 0
+      this.downloadedBytes = offset
       const controller = new AbortController()
       this.controllers.add(controller)
       let stream: ReturnType<typeof createWriteStream> | null = null
@@ -604,6 +659,21 @@ export class HttpDownloadTask {
         }
         await closeStream(stream)
         stream = null
+
+        // A server can close the body early and still end the stream cleanly.
+        // Never rename a short file into place: retry the remaining bytes, then
+        // fail loudly instead of marking a truncated download complete.
+        const expectedSize = probe.totalBytes ?? this.totalBytes
+        const writtenSize = statSync(temporaryPath).size
+        if (expectedSize !== null && writtenSize !== expectedSize) {
+          if (writtenSize < expectedSize && attempt < 2) {
+            await delay(600 * (attempt + 1))
+            continue
+          }
+          throw new Error(
+            `The downloaded file is ${writtenSize} bytes; expected ${expectedSize}. The transfer was incomplete.`
+          )
+        }
         break
       } catch (error) {
         if (stream) {
@@ -626,6 +696,13 @@ export class HttpDownloadTask {
     if (!finalPath) throw new Error('The download path was not resolved.')
     const temporaryExists = existsSync(temporaryPath)
     if (!temporaryExists) throw new Error('The downloaded file is missing.')
+    const finalSize = statSync(temporaryPath).size
+    const expectedFinalSize = probe.totalBytes ?? this.totalBytes
+    if (expectedFinalSize !== null && finalSize !== expectedFinalSize) {
+      throw new Error(
+        `The downloaded file is ${finalSize} bytes; expected ${expectedFinalSize}. The transfer was incomplete.`
+      )
+    }
     renameSync(temporaryPath, finalPath)
     if (this.statePath) rmSync(this.statePath, { force: true })
     this.downloadedBytes = statSync(finalPath).size
@@ -640,7 +717,9 @@ export class HttpDownloadTask {
     this.lastReportAt = now
     this.callbacks.onProgress({
       downloadedBytes: this.downloadedBytes,
-      totalBytes: this.totalBytes
+      totalBytes: this.totalBytes,
+      phase: this.phase,
+      mergeProcessedBytes: this.mergeProcessedBytes
     })
   }
 

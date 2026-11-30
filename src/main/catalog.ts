@@ -1,16 +1,20 @@
-import { existsSync, mkdirSync, readFileSync, statSync } from 'fs'
+import { existsSync, readFileSync, statSync } from 'fs'
 import { basename, extname, resolve } from 'path'
 import type {
   CatalogSource,
   DownloadType,
   ImportCatalogResult,
-  QueueDownloadResult,
   ReleaseType,
   RequirementTier,
   StoreGame,
   SystemRequirements
 } from '../shared/types'
-import { isTorrentUri, orderDownloadUris } from '../shared/download-links'
+import {
+  inferReleaseTypeFromHints,
+  isTorrentUri,
+  orderDownloadUris,
+  parseReleaseType
+} from '../shared/download-links'
 import { createEmptyRequirementTier, createEmptyRequirements } from '../shared/specs'
 import type { CatalogGameInput, CatalogRepository } from './catalog-repository'
 
@@ -54,6 +58,13 @@ function readNumber(value: unknown): number | null {
   if (!match) return null
   const parsed = Number(match[0])
   return Number.isFinite(parsed) ? parsed : null
+}
+
+/** Specs such as RAM and storage must be positive; reject junk manifests. */
+function readPositiveNumber(value: unknown): number | null {
+  const parsed = readNumber(value)
+  if (parsed === null || parsed <= 0) return null
+  return Math.round(parsed * 10) / 10
 }
 
 function limit(value: string, maxLength: number): string {
@@ -205,12 +216,6 @@ function cleanHydraTitle(value: string): string {
     .trim()
 }
 
-function hydraReleaseType(title: string, primaryUri: string): ReleaseType {
-  return /\brepack\b/i.test(title) || /\.exe(?:$|\?)/i.test(primaryUri)
-    ? 'repack'
-    : 'preinstalled'
-}
-
 function uniqueSlug(base: string, used: Set<string>): string {
   let slug = base
   let suffix = 2
@@ -239,8 +244,10 @@ function normalizeRequirementsTier(raw: JsonObject | null): RequirementTier {
 
   tier.cpu = readString(raw.cpu ?? raw.processor)
   tier.gpu = readString(raw.gpu ?? raw.graphics ?? raw.videoCard)
-  tier.ramGb = readNumber(raw.ramGb ?? raw.ram ?? raw.memoryGb ?? raw.memory)
-  tier.storageGb = readNumber(raw.storageGb ?? raw.storage ?? raw.diskGb ?? raw.disk)
+  tier.ramGb = readPositiveNumber(raw.ramGb ?? raw.ram ?? raw.memoryGb ?? raw.memory)
+  tier.storageGb = readPositiveNumber(
+    raw.storageGb ?? raw.storage ?? raw.diskGb ?? raw.disk
+  )
 
   return tier
 }
@@ -265,11 +272,11 @@ interface NormalizedDownload {
   mirrors: string[]
 }
 
-function normalizeDownload(raw: JsonObject): NormalizedDownload {
+function normalizeDownload(raw: JsonObject, title: string): NormalizedDownload {
   const download = asObject(raw.download)
   const url = readString(download?.url ?? raw.downloadUrl ?? raw.downloadUri)
   const typeText = readString(download?.type ?? raw.downloadType)?.toLowerCase() ?? null
-  const releaseText = readString(download?.releaseType ?? raw.releaseType)?.toLowerCase() ?? null
+  const explicitReleaseType = parseReleaseType(download?.releaseType ?? raw.releaseType)
 
   let validUrl: string | null = null
   let type: DownloadType | null = null
@@ -294,18 +301,6 @@ function normalizeDownload(raw: JsonObject): NormalizedDownload {
   if (typeText === 'torrent' || typeText === 'magnet') type = 'torrent'
   if (typeText === 'http' || typeText === 'https' || typeText === 'direct') type = 'http'
 
-  let releaseType: ReleaseType | null = null
-  if (releaseText) {
-    if (['preinstalled', 'pre-installed', 'portable', 'archive', 'zip'].includes(releaseText)) {
-      releaseType = 'preinstalled'
-    } else if (['repack', 'installer', 'setup', 'exe'].includes(releaseText)) {
-      releaseType = 'repack'
-    }
-  }
-  if (validUrl && !releaseType) {
-    releaseType = /\.exe(?:$|\?)/i.test(validUrl) ? 'repack' : 'preinstalled'
-  }
-
   const explicitBytes = readNumber(download?.sizeBytes ?? raw.downloadSizeBytes)
   const explicitGigabytes = readNumber(download?.sizeGb ?? raw.downloadSizeGb)
   const sizeBytes =
@@ -315,7 +310,27 @@ function normalizeDownload(raw: JsonObject): NormalizedDownload {
         ? Math.round(explicitGigabytes * 1024 ** 3)
         : null
 
-  return { url: validUrl, type, releaseType, sizeBytes, mirrors: [] }
+  // Generic manifests can list extra links under `download.mirrors` (or the
+  // Hydra-style `uris`). Keep them so the store page and resolver can fall back
+  // instead of silently discarding every alternate source.
+  const mirrorCandidates = normalizeUriList(
+    download?.mirrors ?? download?.uris ?? raw.mirrors ?? raw.mirrorUrls
+  )
+  let primaryUrl = validUrl
+  if (!primaryUrl && mirrorCandidates.length > 0) {
+    primaryUrl = mirrorCandidates[0]
+    type = isTorrentUri(primaryUrl) ? 'torrent' : 'http'
+  }
+  const releaseType =
+    explicitReleaseType ??
+    (primaryUrl
+      ? inferReleaseTypeFromHints(title, [primaryUrl, ...mirrorCandidates])
+      : null)
+  const mirrors = mirrorCandidates
+    .filter((uri) => uri !== primaryUrl)
+    .slice(0, MAX_MIRRORS)
+
+  return { url: primaryUrl, type, releaseType, sizeBytes, mirrors }
 }
 
 function normalizeGame(
@@ -336,7 +351,7 @@ function normalizeGame(
   const slugSource = readString(raw.slug) ?? title
   const artwork = asObject(raw.artwork)
 
-  const download = normalizeDownload(raw)
+  const download = normalizeDownload(raw, title)
   if (!download.url) {
     warnings.push(`“${title}” has no valid download link; its store page will be read-only.`)
   }
@@ -429,7 +444,12 @@ function parseHydraManifest(root: JsonObject, filePath: string): NormalizedManif
       return
     }
 
-    const orderedUris = orderDownloadUris(uris[0], uris.slice(1))
+    const explicitReleaseType = parseReleaseType(
+      raw.releaseType ?? asObject(raw.download)?.releaseType
+    )
+    const releaseType =
+      explicitReleaseType ?? inferReleaseTypeFromHints(title, uris)
+    const orderedUris = orderDownloadUris(uris[0], uris.slice(1), releaseType)
     const primaryUri = orderedUris[0]
     const type: DownloadType = isTorrentUri(primaryUri) ? 'torrent' : 'http'
     const sizeBytes = parseFileSizeBytes(raw.fileSize)
@@ -453,7 +473,7 @@ function parseHydraManifest(root: JsonObject, filePath: string): NormalizedManif
       download: {
         url: primaryUri,
         type,
-        releaseType: hydraReleaseType(title, primaryUri),
+        releaseType,
         sizeBytes,
         mirrors: orderedUris.slice(1, MAX_MIRRORS + 1)
       },
@@ -541,7 +561,7 @@ function parseManifest(raw: unknown, filePath: string): NormalizedManifest {
 export class CatalogManager {
   constructor(
     private readonly repository: CatalogRepository,
-    private readonly options: { samplePath: string; downloadsDirectory: string }
+    private readonly options: { samplePath: string }
   ) {}
 
   listSources(): CatalogSource[] {
@@ -624,11 +644,6 @@ export class CatalogManager {
       throw new Error('That catalog source no longer exists.')
     }
     return this.repository.removeSource(sourceId)
-  }
-
-  queueDownload(gameId: number): QueueDownloadResult {
-    mkdirSync(this.options.downloadsDirectory, { recursive: true })
-    return this.repository.queueDownload(gameId, this.options.downloadsDirectory)
   }
 
   close(): void {

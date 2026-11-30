@@ -4,9 +4,8 @@ import {
   ONLINE_AVAILABLE_META,
   ONLINE_STATUS_META,
   ONLINE_UNCHECKED_META,
-  isOnlineAvailable,
-  isOnlinePending,
   olderCatalogVersions,
+  onlineStatusBucket,
   selectLatestCatalogGames
 } from '@shared/catalog'
 import { evaluateRequirements } from '@shared/specs'
@@ -27,7 +26,7 @@ import { StoreGameDetail } from './StoreGameDetail'
 import type { ToastTone } from './Toast'
 import {
   AlertCircleIcon,
-  CheckIcon,
+  ChevronDownIcon,
   CloseIcon,
   CpuIcon,
   HardDriveIcon,
@@ -51,12 +50,13 @@ interface StoreViewProps {
 
 type OnlineFilter = 'all' | 'online' | 'offline' | 'unchecked'
 type SpecFilter = 'all' | CompatibilityTier
-type SortMode = 'title' | 'release' | 'added' | 'compatibility'
+type SortMode = 'popular' | 'title' | 'release' | 'added' | 'compatibility'
 type CatalogAction = 'import' | 'sample' | null
 
 const PAGE_SIZE = 60
 
 const SORT_OPTIONS: Array<{ value: SortMode; label: string }> = [
+  { value: 'popular', label: 'Most played' },
   { value: 'title', label: 'Title A–Z' },
   { value: 'release', label: 'Newest release' },
   { value: 'added', label: 'Recently added' },
@@ -150,10 +150,10 @@ function FilterChip({
       onClick={onClick}
       aria-pressed={active}
       title={title}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[9px] font-medium transition ${
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[10px] font-medium transition ${
         active
-          ? 'border-ayanami-accent/40 bg-ayanami-accent/[0.1] text-ayanami-highlight'
-          : 'border-white/[0.06] bg-white/[0.02] text-slate-500 hover:border-white/[0.11] hover:text-slate-300'
+          ? 'border-ayanami-accent/35 bg-ayanami-accent/[0.09] text-ayanami-highlight'
+          : 'border-ayanami-line/40 bg-transparent text-ayanami-accent hover:border-ayanami-accent/30 hover:text-ayanami-soft'
       }`}
     >
       {dotColor && (
@@ -169,7 +169,7 @@ function FilterChip({
 
 function ChipCount({ value, active }: { value: number; active: boolean }): JSX.Element {
   return (
-    <span className={`tabular-nums ${active ? 'text-ayanami-highlight/70' : 'text-slate-600'}`}>
+    <span className={`tabular-nums ${active ? 'text-ayanami-highlight/70' : 'text-ayanami-accent/55'}`}>
       {value}
     </span>
   )
@@ -185,31 +185,34 @@ function HardwareFact({
   value: string
 }): JSX.Element {
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5" title={`${label}: ${value}`}>
-      <span className="shrink-0 text-slate-600">{icon}</span>
-      <span className="text-[8px] font-semibold uppercase tracking-[0.16em] text-slate-600">
+    <div className="min-w-0">
+      <p className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-ayanami-accent/75">
+        <span className="shrink-0">{icon}</span>
         {label}
-      </span>
-      <span className="max-w-[170px] truncate text-[9.5px] text-slate-400">{value}</span>
-    </span>
+      </p>
+      <p
+        className="mt-2.5 truncate text-[13px] font-medium text-ayanami-white"
+        title={value}
+      >
+        {value}
+      </p>
+    </div>
   )
 }
 
 function StoreSkeleton(): JSX.Element {
   return (
-    <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-      {Array.from({ length: 10 }).map((_, index) => (
+    <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      {Array.from({ length: 8 }).map((_, index) => (
         <div
           key={index}
-          className="overflow-hidden rounded-2xl border border-ayanami-line/80 bg-ayanami-card"
+          className="overflow-hidden rounded-[12px] border border-ayanami-line/45 bg-ayanami-card"
         >
-          <div className="skeleton aspect-[2/3]" />
-          <div className="space-y-2.5 p-3.5">
+          <div className="skeleton aspect-[271/286]" />
+          <div className="space-y-3 px-[18px] py-4">
             <div className="skeleton h-3.5 w-4/5 rounded-full" />
             <div className="skeleton h-2.5 w-1/2 rounded-full" />
-          </div>
-          <div className="border-t border-white/[0.05] px-3.5 py-2.5">
-            <div className="skeleton h-2.5 w-24 rounded-full" />
+            <div className="skeleton mt-6 h-2.5 w-2/3 rounded-full" />
           </div>
         </div>
       ))}
@@ -231,66 +234,59 @@ function EmptyStore({
   onOpenSettings: () => void
 }): JSX.Element {
   return (
-    <section className="relative mt-9 overflow-hidden rounded-[26px] border border-dashed border-[#2b313c] bg-[#11141a]/55 px-6 py-14 text-center">
-      <div className="pointer-events-none absolute left-1/2 top-4 h-64 w-96 -translate-x-1/2 rounded-full bg-ayanami-accent/[0.07] blur-3xl" />
-      <div className="relative">
-        <div className="relative mx-auto mb-7 flex h-24 w-44 items-end justify-center">
-          <div className="absolute bottom-0 left-3 h-20 w-14 -rotate-[13deg] rounded-lg border border-white/[0.07] bg-gradient-to-b from-[#1a2029] to-[#0d1016] shadow-xl" />
-          <div className="absolute bottom-0 right-3 h-20 w-14 rotate-[13deg] rounded-lg border border-white/[0.07] bg-gradient-to-b from-[#181d25] to-[#0c0f15] shadow-xl" />
-          <div className="relative flex h-24 w-16 items-center justify-center rounded-xl border border-ayanami-accent/25 bg-gradient-to-br from-[#202832] via-[#171b22] to-[#0e1118] shadow-[0_20px_45px_-18px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.06)]">
-            <StoreIcon className="h-6 w-6 text-ayanami-accent" />
-          </div>
-        </div>
+    <section className="mt-8 overflow-hidden rounded-[14px] border border-dashed border-ayanami-line/70 bg-ayanami-card/40 px-6 py-14 text-center">
+      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl border border-ayanami-line/70 bg-ayanami-card-2 text-ayanami-highlight">
+        <StoreIcon className="h-6 w-6" />
+      </div>
 
-        <h2 className="font-display text-xl font-semibold tracking-[-0.02em] text-white">
-          {hasSources ? 'This catalog has no titles' : 'Your store shelves are empty'}
-        </h2>
-        <p className="mx-auto mt-2.5 max-w-md text-[12.5px] leading-6 text-slate-400">
-          {hasSources
-            ? 'The imported manifest is present, but it does not currently expose any games. Refresh the source or import a different manifest.'
-            : 'Ayanami does not ship with a storefront. Import a local sources.json manifest — or start with the sample catalog — and the Store fills itself.'}
-        </p>
+      <h2 className="mt-5 text-[20px] font-semibold tracking-[-0.01em] text-ayanami-highlight">
+        {hasSources ? 'This catalog has no titles' : 'Your store shelves are empty'}
+      </h2>
+      <p className="mx-auto mt-2 max-w-lg text-[13px] leading-[19px] text-ayanami-accent">
+        {hasSources
+          ? 'The imported manifest is present, but it does not currently expose any games. Refresh the source or import a different manifest.'
+          : 'Ayanami does not ship with a storefront. Import a local sources.json manifest — or start with the sample catalog — and the Store fills itself.'}
+      </p>
 
-        <div className="mt-7 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
-          <button
-            type="button"
-            onClick={onImport}
-            disabled={busy !== null}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-[#a8c5e5] via-[#9db2ca] to-[#879cb5] px-4 text-[11.5px] font-semibold text-[#0b0e18] shadow-[0_12px_30px_-14px_rgba(135,156,181,0.65)] transition hover:brightness-105 active:scale-[0.985] disabled:cursor-wait disabled:opacity-70"
-          >
-            {busy === 'import' ? <Spinner className="h-4 w-4" /> : <PlusIcon className="h-4 w-4" />}
-            {busy === 'import' ? 'Importing…' : 'Import manifest'}
-          </button>
-          <button
-            type="button"
-            onClick={onLoadSample}
-            disabled={busy !== null}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-4 text-[11.5px] font-medium text-slate-300 transition hover:border-ayanami-accent/30 hover:bg-ayanami-accent/[0.06] hover:text-white disabled:cursor-wait disabled:opacity-60"
-          >
-            {busy === 'sample' ? <Spinner className="h-4 w-4" /> : <StoreIcon className="h-4 w-4" />}
-            {busy === 'sample' ? 'Loading sample…' : 'Load sample catalog'}
-          </button>
-        </div>
-
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-2 text-[9px] text-slate-600">
-          <code className="rounded-md border border-white/[0.06] bg-[#0b0e13] px-2 py-1 font-mono text-[8.5px] text-slate-500">
-            sources.json
-          </code>
-          <span>·</span>
-          <span>Stored locally</span>
-          <span>·</span>
-          <span>No storefront account</span>
-        </div>
-
+      <div className="mt-7 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
         <button
           type="button"
-          onClick={onOpenSettings}
-          className="mt-5 inline-flex items-center gap-1.5 text-[9.5px] font-medium text-slate-500 transition hover:text-ayanami-highlight"
+          onClick={onImport}
+          disabled={busy !== null}
+          className="inline-flex h-11 items-center gap-2 rounded-[10px] border border-ayanami-line/70 bg-ayanami-card-2 px-5 text-[13px] font-medium text-ayanami-highlight transition hover:border-ayanami-accent/40 hover:bg-[#163761] disabled:cursor-wait disabled:opacity-70"
         >
-          <SlidersIcon className="h-3 w-3" />
-          Manage catalog sources in Settings
+          {busy === 'import' ? <Spinner className="h-4 w-4" /> : <PlusIcon className="h-4 w-4" />}
+          {busy === 'import' ? 'Importing…' : 'Import manifest'}
+        </button>
+        <button
+          type="button"
+          onClick={onLoadSample}
+          disabled={busy !== null}
+          className="inline-flex h-11 items-center gap-2 rounded-[10px] border border-ayanami-line/45 px-5 text-[13px] font-medium text-ayanami-accent transition hover:border-ayanami-accent/35 hover:text-ayanami-highlight disabled:cursor-wait disabled:opacity-60"
+        >
+          {busy === 'sample' ? <Spinner className="h-4 w-4" /> : <StoreIcon className="h-4 w-4" />}
+          {busy === 'sample' ? 'Loading sample…' : 'Load sample catalog'}
         </button>
       </div>
+
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-2 text-[10px] text-ayanami-accent/60">
+        <code className="rounded-md border border-ayanami-line/45 bg-ayanami-ink/60 px-2 py-1 font-mono text-[9px] text-ayanami-accent">
+          sources.json
+        </code>
+        <span>·</span>
+        <span>Stored locally</span>
+        <span>·</span>
+        <span>No storefront account</span>
+      </div>
+
+      <button
+        type="button"
+        onClick={onOpenSettings}
+        className="mt-5 inline-flex items-center gap-1.5 text-[10px] font-medium text-ayanami-accent/70 transition hover:text-ayanami-highlight"
+      >
+        <SlidersIcon className="h-3 w-3" />
+        Manage catalog sources in Settings
+      </button>
     </section>
   )
 }
@@ -312,7 +308,7 @@ export function StoreView({
   const [query, setQuery] = useState('')
   const [onlineFilter, setOnlineFilter] = useState<OnlineFilter>('all')
   const [specFilter, setSpecFilter] = useState<SpecFilter>('all')
-  const [sortMode, setSortMode] = useState<SortMode>('title')
+  const [sortMode, setSortMode] = useState<SortMode>('popular')
   const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE)
   const [popular, setPopular] = useState<PopularGamesResult | null>(null)
   const [popularLoading, setPopularLoading] = useState(true)
@@ -406,8 +402,9 @@ export function StoreView({
     let offline = 0
     let unchecked = 0
     for (const game of latestGames) {
-      if (isOnlineAvailable(game)) online += 1
-      else if (isOnlinePending(game)) unchecked += 1
+      const bucket = onlineStatusBucket(game)
+      if (bucket === 'online') online += 1
+      else if (bucket === 'unchecked') unchecked += 1
       else offline += 1
     }
     return { online, offline, unchecked }
@@ -446,13 +443,7 @@ export function StoreView({
     const filtered: Array<{ game: StoreGame; relevance: number }> = []
 
     for (const game of latestGames) {
-      if (onlineFilter === 'unchecked') {
-        if (!isOnlinePending(game)) continue
-      } else if (onlineFilter === 'online') {
-        if (!isOnlineAvailable(game)) continue
-      } else if (onlineFilter === 'offline') {
-        if (isOnlineAvailable(game) || isOnlinePending(game)) continue
-      }
+      if (onlineFilter !== 'all' && onlineStatusBucket(game) !== onlineFilter) continue
       if (specFilter !== 'all') {
         const tier = compatibilityById.get(game.id)?.tier ?? 'unknown'
         if (tier !== specFilter) continue
@@ -498,7 +489,34 @@ export function StoreView({
   }, [snapshot, latestGames, onlineFilter, specFilter, normalizedQuery, queryTokens, sortMode, compatibilityById])
 
   const isFrontPage = !hasFilters
-  const displayGames = isFrontPage ? popularGames : visibleGames
+  const sortLabel = SORT_OPTIONS.find((option) => option.value === sortMode)?.label ?? 'Most played'
+
+  const frontPageGames = useMemo(() => {
+    if (sortMode === 'popular') return popularGames
+    const list = [...popularGames]
+    list.sort((first, second) => {
+      if (sortMode === 'release') {
+        return (
+          (second.releaseYear ?? 0) - (first.releaseYear ?? 0) ||
+          first.title.localeCompare(second.title)
+        )
+      }
+      if (sortMode === 'added') {
+        const firstAdded = Date.parse(first.catalogAddedAt ?? '') || 0
+        const secondAdded = Date.parse(second.catalogAddedAt ?? '') || 0
+        return secondAdded - firstAdded || first.title.localeCompare(second.title)
+      }
+      if (sortMode === 'compatibility') {
+        const firstTier = compatibilityById.get(first.id)?.tier ?? 'unknown'
+        const secondTier = compatibilityById.get(second.id)?.tier ?? 'unknown'
+        return TIER_RANK[secondTier] - TIER_RANK[firstTier] || first.title.localeCompare(second.title)
+      }
+      return first.title.localeCompare(second.title)
+    })
+    return list
+  }, [popularGames, sortMode, compatibilityById])
+
+  const displayGames = isFrontPage ? frontPageGames : visibleGames
   const frontPagePending =
     isFrontPage && popularLoading && popular === null && !popularFailed
   const frontPageLabel =
@@ -604,62 +622,35 @@ export function StoreView({
   }
 
   const allSpecsUnknown = latestGames.length > 0 && specCounts.unknown === latestGames.length
-  const description =
-    latestGames.length > 0
-      ? isFrontPage
-        ? `The ${Math.min(20, latestGames.length)} most popular Steam games in your catalog, with artwork and descriptions loaded up front. Search or use a filter to browse all ${formatCount(
-            latestGames.length,
-            'title'
-          )}.`
-        : `${formatCount(latestGames.length, 'title')} from ${formatCount(
-            sources.length,
-            'catalog source'
-          )}. ${
-            allSpecsUnknown
-              ? 'This catalog does not include hardware requirements, so compatibility is unknown.'
-              : 'Every spec is checked against this PC before you commit.'
-          }${
-            collapsedVersionCount > 0
-              ? ` ${collapsedVersionCount.toLocaleString('en-US')} older catalog ${
-                  collapsedVersionCount === 1 ? 'entry' : 'entries'
-                } grouped under the latest version.`
-              : ''
-          }`
-      : 'A quiet storefront for the catalog sources you bring with you.'
+  const sortOptions = isFrontPage
+    ? SORT_OPTIONS
+    : SORT_OPTIONS.filter((option) => option.value !== 'popular')
 
   return (
     <>
       <PageHeader
-        eyebrow="Discover"
         title="Store"
-        description={description}
         aside={
           <div className="flex items-center gap-2">
-            {snapshot && (
-              <span className="hidden items-center gap-2 rounded-full border border-white/[0.07] bg-white/[0.03] px-3.5 py-2 text-[10px] font-medium text-slate-400 sm:inline-flex">
-                <StoreIcon className="h-3.5 w-3.5 text-ayanami-accent/80" />
-                {formatCount(latestGames.length, 'title')}
-              </span>
-            )}
             <button
               type="button"
               onClick={() => void handleImport()}
               disabled={catalogBusy !== null}
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-[#a8c5e5] via-[#9db2ca] to-[#879cb5] px-4 text-[11.5px] font-semibold text-[#0b0e18] shadow-[0_14px_35px_-14px_rgba(135,156,181,0.6)] transition hover:brightness-105 active:scale-[0.985] disabled:cursor-wait disabled:opacity-70"
+              className="inline-flex h-12 items-center gap-2.5 rounded-[10px] border border-ayanami-line/70 bg-ayanami-card-2 px-5 text-[13px] font-medium text-ayanami-highlight transition-colors hover:border-ayanami-accent/40 hover:bg-[#163761] disabled:cursor-wait disabled:opacity-70"
             >
               {catalogBusy === 'import' ? (
                 <Spinner className="h-4 w-4" />
               ) : (
-                <PlusIcon className="h-4 w-4" />
+                <PlusIcon className="h-4 w-4" strokeWidth={1.9} />
               )}
-              Import
+              Import catalog
             </button>
             <button
               type="button"
               onClick={onOpenSettings}
               aria-label="Manage catalog sources"
               title="Manage catalog sources"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.025] text-slate-400 transition hover:border-white/[0.12] hover:bg-white/[0.05] hover:text-slate-200"
+              className="flex h-12 w-12 items-center justify-center rounded-[10px] border border-ayanami-line/45 text-ayanami-accent transition hover:border-ayanami-accent/35 hover:text-ayanami-highlight"
             >
               <SlidersIcon className="h-4 w-4" />
             </button>
@@ -668,20 +659,20 @@ export function StoreView({
       />
 
       {loadError && (
-        <div className="mt-6 flex flex-col gap-3 rounded-xl border border-red-400/15 bg-red-400/[0.035] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mb-6 flex flex-col gap-3 rounded-[10px] border border-red-400/20 bg-red-400/[0.05] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-2.5">
             <AlertCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-red-300" />
             <div>
-              <p className="text-[10.5px] font-medium text-red-100/85">
+              <p className="text-[12px] font-medium text-red-100/90">
                 {snapshot ? 'The catalog could not be refreshed' : 'The catalog could not be loaded'}
               </p>
-              <p className="mt-0.5 text-[9.5px] leading-4 text-red-100/60">{loadError}</p>
+              <p className="mt-0.5 text-[11px] leading-4 text-red-100/65">{loadError}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setReloadToken((token) => token + 1)}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 self-start rounded-lg border border-white/[0.08] bg-white/[0.04] px-3 text-[9.5px] font-medium text-slate-200 transition hover:bg-white/[0.07] sm:self-auto"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 self-start rounded-lg border border-red-400/25 px-3 text-[11px] font-medium text-red-100/85 transition hover:bg-red-400/10 sm:self-auto"
           >
             <RefreshIcon className="h-3 w-3" />
             Retry
@@ -692,18 +683,18 @@ export function StoreView({
       {!snapshot && loading ? (
         <StoreSkeleton />
       ) : !snapshot ? (
-        <div className="mt-9 flex flex-col items-center rounded-2xl border border-dashed border-[#2b313c] bg-[#11141a]/55 px-6 py-16 text-center">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.03] text-slate-500">
+        <div className="mt-6 flex flex-col items-center rounded-[14px] border border-dashed border-ayanami-line/70 bg-ayanami-card/40 px-6 py-16 text-center">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-ayanami-line/70 bg-ayanami-card-2 text-ayanami-accent">
             <StoreIcon className="h-5 w-5" />
           </span>
-          <h2 className="mt-4 font-display text-lg font-semibold text-white">Store unavailable</h2>
-          <p className="mt-2 max-w-md text-[11px] leading-5 text-slate-500">
+          <h2 className="mt-4 text-[18px] font-semibold text-ayanami-highlight">Store unavailable</h2>
+          <p className="mt-2 max-w-md text-[12px] leading-5 text-ayanami-accent">
             Ayanami could not read its local catalog. Nothing has been changed.
           </p>
           <button
             type="button"
             onClick={() => setReloadToken((token) => token + 1)}
-            className="mt-5 inline-flex h-9 items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.04] px-4 text-[10px] font-medium text-slate-200 transition hover:bg-white/[0.07]"
+            className="mt-5 inline-flex h-10 items-center gap-2 rounded-[10px] border border-ayanami-line/70 bg-ayanami-card-2 px-4 text-[12px] font-medium text-ayanami-highlight transition hover:border-ayanami-accent/40"
           >
             <RefreshIcon className="h-3.5 w-3.5" />
             Try again
@@ -719,169 +710,158 @@ export function StoreView({
         />
       ) : (
         <>
-          <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2.5 rounded-xl border border-white/[0.055] bg-[#12151b]/70 px-4 py-3">
-            <span className="inline-flex items-center gap-1.5 text-[8.5px] font-semibold uppercase tracking-[0.2em] text-slate-500">
-              <MonitorIcon className="h-3.5 w-3.5 text-ayanami-accent/70" />
-              Your PC
-            </span>
-            <span className="hidden h-4 w-px bg-white/[0.07] sm:block" />
-            <HardwareFact
-              icon={<CpuIcon className="h-3.5 w-3.5" />}
-              label="CPU"
-              value={snapshot.hardware.cpu}
-            />
-            <HardwareFact
-              icon={<MonitorIcon className="h-3.5 w-3.5" />}
-              label="GPU"
-              value={snapshot.hardware.gpu}
-            />
-            <HardwareFact
-              icon={<MemoryIcon className="h-3.5 w-3.5" />}
-              label="RAM"
-              value={
-                snapshot.hardware.memoryGb > 0
-                  ? `${Math.round(snapshot.hardware.memoryGb * 10) / 10} GB`
-                  : 'Not detected'
-              }
-            />
-            <HardwareFact
-              icon={<HardDriveIcon className="h-3.5 w-3.5" />}
-              label={snapshot.hardware.storageDrive ? `${snapshot.hardware.storageDrive} free` : 'Free'}
-              value={
-                snapshot.hardware.freeStorageGb !== null
-                  ? `${Math.round(snapshot.hardware.freeStorageGb)} GB`
-                  : 'Not detected'
-              }
-            />
+          <section className="relative mt-1 w-full max-w-[760px] rounded-[12px] border border-ayanami-line/40 bg-ayanami-card px-5 py-3">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-5 pr-32 sm:grid-cols-4">
+              <HardwareFact
+                icon={<CpuIcon className="h-3 w-3" />}
+                label="Your PC"
+                value={snapshot.hardware.cpu || 'Not detected'}
+              />
+              <HardwareFact
+                icon={<MonitorIcon className="h-3 w-3" />}
+                label="GPU"
+                value={snapshot.hardware.gpu || 'Not detected'}
+              />
+              <HardwareFact
+                icon={<MemoryIcon className="h-3 w-3" />}
+                label="RAM"
+                value={
+                  snapshot.hardware.memoryGb > 0
+                    ? `${Math.round(snapshot.hardware.memoryGb * 10) / 10} GB`
+                    : 'Not detected'
+                }
+              />
+              <HardwareFact
+                icon={<HardDriveIcon className="h-3 w-3" />}
+                label={
+                  snapshot.hardware.storageDrive
+                    ? `${snapshot.hardware.storageDrive}: free`
+                    : 'Free space'
+                }
+                value={
+                  snapshot.hardware.freeStorageGb !== null
+                    ? `${Math.round(snapshot.hardware.freeStorageGb)} GB`
+                    : 'Not detected'
+                }
+              />
+            </div>
+            <div className="absolute right-12 top-1/2 hidden -translate-y-1/2 flex-col gap-0.5 sm:flex">
+              <span className="text-[12px] font-semibold text-ayanami-highlight">
+                {recommendedCount.toLocaleString('en-US')} recommended
+              </span>
+              <span className="text-[10px] text-ayanami-accent/80">
+                {specCounts.unknown > 0
+                  ? `${specCounts.unknown.toLocaleString('en-US')} titles without specs`
+                  : 'All titles have specs'}
+              </span>
+            </div>
             <button
               type="button"
               onClick={() => void handleRefreshHardware()}
               disabled={hardwareBusy}
               aria-label="Refresh detected hardware"
               title="Refresh detected hardware"
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.06] text-slate-500 transition hover:bg-white/[0.05] hover:text-slate-300 disabled:opacity-40"
+              className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-ayanami-accent/60 transition hover:bg-white/[0.04] hover:text-ayanami-highlight disabled:opacity-40"
             >
-              <RefreshIcon className={`h-3.5 w-3.5 ${hardwareBusy ? 'animate-spin' : ''}`} />
+              <RefreshIcon className={`h-4 w-4 ${hardwareBusy ? 'animate-spin' : ''}`} />
             </button>
-            <span className="ml-auto hidden text-[9px] tabular-nums text-slate-600 xl:inline">
-              {allSpecsUnknown
-                ? 'No hardware requirements listed'
-                : `${recommendedCount.toLocaleString('en-US')} of ${latestGames.length.toLocaleString('en-US')} clear recommended${
-                    specCounts.unknown > 0
-                      ? ` · ${formatCount(specCounts.unknown, 'title')} without specs`
-                      : ''
-                  }`}
-            </span>
-          </div>
+          </section>
 
-          <div className="mt-4 rounded-2xl border border-white/[0.055] bg-[#12151b]/60 p-3">
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-              <label className="relative block flex-1">
-                <span className="sr-only">Search the store catalog</span>
-                <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-600" />
-                <input
-                  type="text"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search titles, studios, genres…"
-                  className="h-10 w-full rounded-xl border border-white/[0.07] bg-[#0d1016] pl-10 pr-9 text-[11px] text-slate-200 outline-none transition placeholder:text-slate-600 focus:border-ayanami-accent/40 focus:ring-2 focus:ring-ayanami-accent/[0.08]"
-                />
-                {query && (
-                  <button
-                    type="button"
-                    onClick={() => setQuery('')}
-                    aria-label="Clear search"
-                    className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-slate-600 transition hover:bg-white/[0.05] hover:text-slate-300"
-                  >
-                    <CloseIcon className="h-3 w-3" />
-                  </button>
-                )}
-              </label>
-
-              <div className="flex items-center gap-2">
-                {!isFrontPage && (
-                  <select
-                    value={sortMode}
-                    onChange={(event) => setSortMode(event.target.value as SortMode)}
-                    aria-label="Sort store titles"
-                    className="h-10 rounded-xl border border-white/[0.07] bg-[#0d1016] px-3 text-[10px] font-medium text-slate-300 outline-none transition focus:border-ayanami-accent/40"
-                  >
-                    {SORT_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {isFrontPage && (
-                  <span className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-ayanami-accent/20 bg-ayanami-accent/[0.06] px-3 text-[9.5px] font-medium text-ayanami-highlight">
-                    <CheckIcon className="h-3 w-3" />
-                    Most played
-                  </span>
-                )}
+          <div className="mt-7 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <label className="group flex h-[46px] w-full max-w-[932px] items-center gap-3 rounded-[9px] border border-[#1a3555] px-4 text-ayanami-accent transition-colors focus-within:border-ayanami-accent/50">
+              <span className="text-[22px] leading-none text-ayanami-accent-strong">⌕</span>
+              <input
+                type="text"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search titles, studios, genres…"
+                aria-label="Search the store catalog"
+                className="h-full w-full bg-transparent text-[13px] text-ayanami-highlight outline-none placeholder:text-ayanami-accent-strong"
+              />
+              {query && (
                 <button
                   type="button"
-                  onClick={() => setReloadToken((token) => token + 1)}
-                  disabled={loading}
-                  aria-label="Reload catalog"
-                  title="Reload catalog"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] text-slate-500 transition hover:bg-white/[0.05] hover:text-slate-300 disabled:opacity-40"
+                  onClick={() => setQuery('')}
+                  aria-label="Clear search"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-ayanami-accent/70 transition hover:bg-white/[0.05] hover:text-ayanami-highlight"
                 >
-                  <RefreshIcon className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                  <CloseIcon className="h-3 w-3" />
                 </button>
-              </div>
-            </div>
-
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-white/[0.045] pt-2.5">
-              <FilterChip
-                active={onlineFilter === 'all'}
-                onClick={() => setOnlineFilter('all')}
-              >
-                All titles
-                <ChipCount value={latestGames.length} active={onlineFilter === 'all'} />
-              </FilterChip>
-              <FilterChip
-                active={onlineFilter === 'online'}
-                onClick={() => setOnlineFilter('online')}
-                dotColor={ONLINE_AVAILABLE_META.color}
-                title={ONLINE_AVAILABLE_META.description}
-              >
-                {ONLINE_AVAILABLE_META.label}
-                <ChipCount value={onlineCounts.online} active={onlineFilter === 'online'} />
-              </FilterChip>
-              <FilterChip
-                active={onlineFilter === 'offline'}
-                onClick={() => setOnlineFilter('offline')}
-                dotColor={ONLINE_STATUS_META.offline.color}
-                title={ONLINE_STATUS_META.offline.description}
-              >
-                {ONLINE_STATUS_META.offline.label}
-                <ChipCount value={onlineCounts.offline} active={onlineFilter === 'offline'} />
-              </FilterChip>
-              {onlineCounts.unchecked > 0 && (
-                <FilterChip
-                  active={onlineFilter === 'unchecked'}
-                  onClick={() => setOnlineFilter('unchecked')}
-                  dotColor={ONLINE_UNCHECKED_META.color}
-                  title={ONLINE_UNCHECKED_META.description}
-                >
-                  {ONLINE_UNCHECKED_META.shortLabel}
-                  <ChipCount
-                    value={onlineCounts.unchecked}
-                    active={onlineFilter === 'unchecked'}
-                  />
-                </FilterChip>
               )}
+            </label>
 
-              <span className="mx-1 hidden h-4 w-px bg-white/[0.07] sm:block" />
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <select
+                  value={sortMode}
+                  onChange={(event) => setSortMode(event.target.value as SortMode)}
+                  aria-label="Sort store titles"
+                  className="h-[46px] w-full appearance-none rounded-[9px] border-0 bg-ayanami-card-2 pl-4 pr-10 text-[13px] font-medium text-ayanami-highlight outline-none sm:w-[188px]"
+                >
+                  {sortOptions.map((option) => (
+                    <option key={option.value} value={option.value} className="bg-ayanami-card">
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDownIcon className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ayanami-highlight" />
+              </div>
+              <button
+                type="button"
+                onClick={() => setReloadToken((token) => token + 1)}
+                disabled={loading}
+                aria-label="Reload catalog"
+                title="Reload catalog"
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[10px] border border-ayanami-line/45 text-ayanami-accent transition hover:border-ayanami-accent/35 hover:text-ayanami-highlight disabled:opacity-40"
+              >
+                <RefreshIcon className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              </button>
+            </div>
+          </div>
 
-              <FilterChip active={specFilter === 'all'} onClick={() => setSpecFilter('all')}>
-                All specs
-                <ChipCount value={latestGames.length} active={specFilter === 'all'} />
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <FilterChip active={onlineFilter === 'all'} onClick={() => setOnlineFilter('all')}>
+              All titles
+              <ChipCount value={latestGames.length} active={onlineFilter === 'all'} />
+            </FilterChip>
+            <FilterChip
+              active={onlineFilter === 'online'}
+              onClick={() => setOnlineFilter('online')}
+              dotColor={ONLINE_AVAILABLE_META.color}
+              title={ONLINE_AVAILABLE_META.description}
+            >
+              {ONLINE_AVAILABLE_META.label}
+              <ChipCount value={onlineCounts.online} active={onlineFilter === 'online'} />
+            </FilterChip>
+            <FilterChip
+              active={onlineFilter === 'offline'}
+              onClick={() => setOnlineFilter('offline')}
+              dotColor={ONLINE_STATUS_META.offline.color}
+              title={ONLINE_STATUS_META.offline.description}
+            >
+              {ONLINE_STATUS_META.offline.label}
+              <ChipCount value={onlineCounts.offline} active={onlineFilter === 'offline'} />
+            </FilterChip>
+            {onlineCounts.unchecked > 0 && (
+              <FilterChip
+                active={onlineFilter === 'unchecked'}
+                onClick={() => setOnlineFilter('unchecked')}
+                dotColor={ONLINE_UNCHECKED_META.color}
+                title={ONLINE_UNCHECKED_META.description}
+              >
+                {ONLINE_UNCHECKED_META.shortLabel}
+                <ChipCount value={onlineCounts.unchecked} active={onlineFilter === 'unchecked'} />
               </FilterChip>
-              {SPEC_FILTERS.filter(
-                (tier) => tier !== 'unknown' || specCounts.unknown > 0
-              ).map((tier) => {
+            )}
+
+            <span className="mx-1 hidden h-4 w-px bg-ayanami-line/50 sm:block" />
+
+            <FilterChip active={specFilter === 'all'} onClick={() => setSpecFilter('all')}>
+              All specs
+              <ChipCount value={latestGames.length} active={specFilter === 'all'} />
+            </FilterChip>
+            {SPEC_FILTERS.filter((tier) => tier !== 'unknown' || specCounts.unknown > 0).map(
+              (tier) => {
                 const meta = COMPATIBILITY_META[tier]
                 return (
                   <FilterChip
@@ -892,57 +872,54 @@ export function StoreView({
                     title={meta.description}
                   >
                     {meta.shortLabel}
-                    <ChipCount
-                      value={specCounts[tier]}
-                      active={specFilter === tier}
-                    />
+                    <ChipCount value={specCounts[tier]} active={specFilter === tier} />
                   </FilterChip>
                 )
-              })}
+              }
+            )}
 
-              {hasFilters && (
-                <button
-                  type="button"
-                  onClick={clearFilters}
-                  className="ml-auto inline-flex items-center gap-1 rounded-full px-2 py-1 text-[9px] font-medium text-slate-600 transition hover:text-slate-300"
-                >
-                  <CloseIcon className="h-2.5 w-2.5" />
-                  Clear
-                </button>
-              )}
-            </div>
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="ml-auto inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-medium text-ayanami-accent/70 transition hover:text-ayanami-highlight"
+              >
+                <CloseIcon className="h-2.5 w-2.5" />
+                Clear
+              </button>
+            )}
           </div>
 
-          <div className="mb-4 mt-7 flex items-center justify-between">
-            <p className="text-[9px] font-semibold uppercase tracking-[0.26em] text-slate-500">
+          <div className="mt-8 flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
+            <h2 className="text-[21px] font-semibold tracking-[-0.01em] text-ayanami-highlight">
               {hasFilters ? 'Matching titles' : frontPageLabel}
-            </p>
-            <p className="text-[10px] tabular-nums text-slate-600">
+            </h2>
+            <p className="text-[12px] text-ayanami-accent">
               {hasFilters
                 ? `${visibleGames.length.toLocaleString('en-US')} of ${latestGames.length.toLocaleString('en-US')}`
                 : frontPagePending
                   ? 'Refreshing popularity…'
-                  : `${formatCount(popularGames.length, 'title')} · most played`}
+                  : `${formatCount(popularGames.length, 'title')} · ${sortLabel}`}
             </p>
           </div>
 
           {frontPagePending ? (
             <StoreSkeleton />
           ) : displayGames.length === 0 ? (
-            <div className="flex flex-col items-center rounded-2xl border border-dashed border-[#2b313c] bg-[#11141a]/45 px-6 py-14 text-center">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.03] text-slate-500">
+            <div className="mt-5 flex flex-col items-center rounded-[14px] border border-dashed border-ayanami-line/70 bg-ayanami-card/40 px-6 py-14 text-center">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-ayanami-line/70 bg-ayanami-card-2 text-ayanami-accent">
                 <SearchIcon className="h-5 w-5" />
               </span>
-              <h2 className="mt-4 font-display text-lg font-semibold text-white">
+              <h2 className="mt-4 text-[18px] font-semibold text-ayanami-highlight">
                 No titles match those filters
               </h2>
-              <p className="mt-2 max-w-sm text-[11px] leading-5 text-slate-500">
+              <p className="mt-2 max-w-sm text-[12px] leading-5 text-ayanami-accent">
                 Try a different search term, or clear the online and compatibility filters.
               </p>
               <button
                 type="button"
                 onClick={clearFilters}
-                className="mt-5 inline-flex h-9 items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.04] px-4 text-[10px] font-medium text-slate-200 transition hover:bg-white/[0.07]"
+                className="mt-5 inline-flex h-10 items-center gap-2 rounded-[10px] border border-ayanami-line/70 bg-ayanami-card-2 px-4 text-[12px] font-medium text-ayanami-highlight transition hover:border-ayanami-accent/40"
               >
                 <CloseIcon className="h-3.5 w-3.5" />
                 Clear filters
@@ -950,7 +927,7 @@ export function StoreView({
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+              <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
                 {renderedGames.map((game) => (
                   <StoreGameCard
                     key={game.id}
@@ -965,11 +942,11 @@ export function StoreView({
                   <button
                     type="button"
                     onClick={() => setVisibleLimit((limit) => limit + PAGE_SIZE)}
-                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-5 text-[10.5px] font-medium text-slate-300 transition hover:border-ayanami-accent/30 hover:bg-ayanami-accent/[0.06] hover:text-white"
+                    className="inline-flex h-11 items-center gap-2 rounded-[10px] border border-ayanami-line/45 px-5 text-[12px] font-medium text-ayanami-accent transition hover:border-ayanami-accent/35 hover:text-ayanami-highlight"
                   >
                     <PlusIcon className="h-3.5 w-3.5" />
                     Show {Math.min(PAGE_SIZE, displayGames.length - visibleLimit)} more
-                    <span className="text-slate-600">
+                    <span className="text-ayanami-accent/55">
                       · {formatCount(displayGames.length - visibleLimit, 'title')} remaining
                     </span>
                   </button>
@@ -978,7 +955,7 @@ export function StoreView({
             </>
           )}
 
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.045] pt-4 text-[9px] text-slate-600">
+          <div className="mt-7 flex flex-wrap items-center justify-between gap-2 border-t border-ayanami-line/35 pt-4 text-[10px] text-ayanami-accent/60">
             <span>
               Showing {renderedGames.length} of{' '}
               {hasFilters
@@ -991,6 +968,9 @@ export function StoreView({
                 ? ` · ${collapsedVersionCount.toLocaleString('en-US')} older ${
                     collapsedVersionCount === 1 ? 'entry' : 'entries'
                   } grouped`
+                : ''}
+              {latestGames.length > 0 && !allSpecsUnknown
+                ? ` · ${recommendedCount} clear recommended`
                 : ''}
             </span>
             <span className="inline-flex items-center gap-1.5">

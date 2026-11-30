@@ -86,19 +86,17 @@ export class TorrentDownloadTask {
     this.client = client
 
     return new Promise<string>((resolve, reject) => {
-      const fail = (error: unknown): void => {
-        if (this.settled) return
+      // Single settlement guard for success, failure, and pause. The torrent is
+      // passed in explicitly so it survives destroyClient() clearing state.
+      const settle = (error: Error | null, torrent: TorrentLike | null): void => {
+        if (this.settled || this.paused) return
         this.settled = true
         this.abortRun = null
-        this.destroyClient()
-        reject(error instanceof Error ? error : new Error(String(error)))
-      }
-
-      const succeed = (): void => {
-        if (this.settled) return
-        this.settled = true
-        this.abortRun = null
-        const torrent = this.torrent
+        if (error) {
+          this.destroyClient()
+          reject(error)
+          return
+        }
         const filePath = this.resolveContentPath(torrent)
         this.resolvedPath = filePath
         const totalBytes = torrent && torrent.length > 0 ? torrent.length : null
@@ -109,6 +107,8 @@ export class TorrentDownloadTask {
       }
 
       this.abortRun = (error) => {
+        if (this.settled) return
+        this.settled = true
         this.abortRun = null
         reject(error)
       }
@@ -127,13 +127,13 @@ export class TorrentDownloadTask {
           this.report()
         })
         torrent.on('done', () => {
-          succeed()
+          settle(null, torrent)
         })
         torrent.on('error', (error) => {
-          fail(error instanceof Error ? error : new Error(String(error)))
+          settle(error instanceof Error ? error : new Error(String(error)), torrent)
         })
         client.on('error', (error) => {
-          fail(error instanceof Error ? error : new Error(String(error)))
+          settle(error instanceof Error ? error : new Error(String(error)), torrent)
         })
 
         const totalBytes = torrent.length > 0 ? torrent.length : null
@@ -142,11 +142,11 @@ export class TorrentDownloadTask {
         this.callbacks.onResolved(filePath, totalBytes)
         this.report(true)
       } catch (error) {
-        fail(error)
+        settle(error instanceof Error ? error : new Error(String(error)), this.torrent)
       }
 
       if (this.paused) {
-        fail(new TorrentPausedError())
+        this.abortRun?.(new TorrentPausedError())
       }
     })
   }
@@ -154,10 +154,12 @@ export class TorrentDownloadTask {
   pause(): void {
     if (this.paused) return
     this.paused = true
-    this.settled = true
-    this.destroyClient()
-    this.abortRun?.(new TorrentPausedError())
+    const abort = this.abortRun
     this.abortRun = null
+    this.destroyClient()
+    // Always reject the pending run after the client is gone. A late `done`
+    // event is ignored by settle() because paused is already true.
+    abort?.(new TorrentPausedError())
   }
 
   /** Removes the torrent's downloaded files when the queue item is discarded. */

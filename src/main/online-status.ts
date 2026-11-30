@@ -20,7 +20,7 @@ function ageInMs(timestamp: string | null): number | null {
  * failure never turns into a false "Offline Only" badge.
  */
 export class CatalogOnlineChecker {
-  private readonly inFlight = new Map<number, Promise<StoreGame>>()
+  private readonly inFlight = new Map<string, Promise<StoreGame>>()
   private stopped = false
 
   constructor(
@@ -37,13 +37,25 @@ export class CatalogOnlineChecker {
       return Promise.reject(new Error('Online checks are shutting down.'))
     }
 
-    const existing = this.inFlight.get(gameId)
-    if (existing) return existing
+    const forceKey = `${gameId}:force`
+    const autoKey = `${gameId}:auto`
+    const forced = this.inFlight.get(forceKey)
+    if (forced) return forced
 
+    const auto = this.inFlight.get(autoKey)
+    if (force) {
+      // A forced refresh must not silently reuse an in-flight automatic check.
+      // Let the automatic one settle, then run a fresh lookup.
+      if (auto) return auto.catch(() => undefined).then(() => this.checkNow(gameId, true))
+    } else if (auto) {
+      return auto
+    }
+
+    const key = force ? forceKey : autoKey
     const task = this.runCheck(gameId, force).finally(() => {
-      this.inFlight.delete(gameId)
+      this.inFlight.delete(key)
     })
-    this.inFlight.set(gameId, task)
+    this.inFlight.set(key, task)
     return task
   }
 

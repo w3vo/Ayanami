@@ -20,6 +20,7 @@ import type {
   ProviderStatus,
   QueueDownloadResult,
   SaveBackup,
+  SaveFolderCandidate,
   SaveRestoreResult,
   SaveSyncResult,
   SearchResponse,
@@ -39,6 +40,7 @@ import type { HardwareDetector } from './hardware'
 import type { CatalogOnlineChecker } from './online-status'
 import type { SteamPopularityService } from './steam-popularity'
 import { getProviderStatus, searchGames } from './metadata'
+import { discoverSaveFolders } from './save-discovery'
 
 interface IpcDependencies {
   repository: GameRepository
@@ -153,6 +155,13 @@ function normalizeGameSettings(
   }
 
   const input = raw as Record<string, unknown>
+  if (
+    input.saveFolderPath !== undefined &&
+    input.saveFolderPath !== null &&
+    typeof input.saveFolderPath !== 'string'
+  ) {
+    throw new Error('The save folder path is invalid.')
+  }
   const rawSaveFolder =
     typeof input.saveFolderPath === 'string' ? input.saveFolderPath.trim() : ''
   const saveFolderPath =
@@ -303,6 +312,13 @@ export function registerIpcHandlers({
       return processes.decorateAll([updated])[0]
     }
   )
+
+  ipcMain.handle('games:discover-saves', (_event, rawGameId: unknown): SaveFolderCandidate[] => {
+    const gameId = normalizeGameId(rawGameId)
+    const game = repository.getGame(gameId)
+    if (!game) throw new Error('That game is no longer in your library.')
+    return discoverSaveFolders(game)
+  })
 
   ipcMain.handle('games:launch', async (_event, rawGameId: unknown): Promise<Game> => {
     const gameId = normalizeGameId(rawGameId)
@@ -570,11 +586,18 @@ export function registerIpcHandlers({
     if (!item) throw new Error('That download no longer exists.')
 
     const target = item.filePath && existsSync(item.filePath) ? item.filePath : item.savePath
-    if (!existsSync(target)) {
+    let isFile: boolean
+    try {
+      if (!existsSync(target)) {
+        throw new Error('That download folder is not available yet.')
+      }
+      // existsSync + statSync is a race; surface a friendly error instead of ENOENT.
+      isFile = statSync(target).isFile()
+    } catch {
       throw new Error('That download folder is not available yet.')
     }
 
-    if (statSync(target).isFile()) {
+    if (isFile) {
       shell.showItemInFolder(target)
       return
     }

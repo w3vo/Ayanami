@@ -1,21 +1,70 @@
 @import 'tailwindcss';
 
-@theme {
-  --font-sans:
-    'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue',
-    sans-serif;
-  --font-display:
-    'Segoe UI Variable Display', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue',
-    sans-serif;
+@font-face {
+  font-family: 'Inter';
+  src: url('./assets/fonts/inter-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
 
-  --color-ayanami-bg: #0f1115;
-  --color-ayanami-sidebar: #181b20;
-  --color-ayanami-card: #181b20;
-  --color-ayanami-line: #262a33;
-  --color-ayanami-line-soft: #20242c;
-  --color-ayanami-accent: #879cb5;
-  --color-ayanami-accent-strong: #9db2ca;
-  --color-ayanami-highlight: #a8c5e5;
+@font-face {
+  font-family: 'Inter';
+  src: url('./assets/fonts/inter-latin-ext.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Jersey 10';
+  src: url('./assets/fonts/jersey10-latin.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Jersey 10';
+  src: url('./assets/fonts/jersey10-latin-ext.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@theme {
+  --font-sans: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  --font-display: 'Inter', 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
+  --font-brand: 'Jersey 10', 'Inter', sans-serif;
+
+  /* Abyss / NERV palette from the Figma file */
+  --color-ayanami-bg: #021024;
+  --color-ayanami-shell: #082233;
+  --color-ayanami-sidebar: #021024;
+  --color-ayanami-card: #0d1726;
+  --color-ayanami-card-2: #122c53;
+  --color-ayanami-line: #183c66;
+  --color-ayanami-line-soft: #1e262f;
+  --color-ayanami-accent: #7da0ca;
+  --color-ayanami-accent-strong: #97c2f5;
+  --color-ayanami-highlight: #c1e8ff;
+  --color-ayanami-soft: #c5ddff;
+  --color-ayanami-white: #f1f8ff;
+  --color-ayanami-ink: #011c2c;
+
+  --radius-panel: 14px;
 }
 
 @layer base {
@@ -28,15 +77,18 @@
   body {
     margin: 0;
     overflow: hidden;
-    background: #0f1115;
-    color: #e5e9f0;
+    background: #021024;
+    color: #c1e8ff;
     font-family: var(--font-sans);
+    font-feature-settings: 'cv11', 'ss01';
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
 
   button,
-  input {
+  input,
+  select,
+  textarea {
     font: inherit;
   }
 
@@ -45,37 +97,47 @@
   }
 
   ::selection {
-    background: rgba(135, 156, 181, 0.32);
-    color: #ffffff;
+    background: rgba(97, 194, 255, 0.28);
+    color: #f1f8ff;
   }
 
   :focus-visible {
-    outline: 2px solid rgba(135, 156, 181, 0.7);
+    outline: 1px solid rgba(193, 232, 255, 0.7);
     outline-offset: 2px;
   }
 
   input::placeholder {
-    color: #5d6778;
+    color: #5f87ad;
   }
 }
 
 @layer utilities {
+  /* #082233 with the NERV starfield at 15% — same stack as the Figma frame. */
   .workspace-bg {
-    background:
-      radial-gradient(900px 540px at 92% -10%, rgba(135, 156, 181, 0.12), transparent 64%),
-      radial-gradient(760px 520px at 0% 110%, rgba(168, 197, 229, 0.05), transparent 62%),
-      #0f1115;
+    background-color: #082233;
+    background-image:
+      linear-gradient(rgba(8, 34, 51, 0.85), rgba(8, 34, 51, 0.85)),
+      url('./assets/starfield.png');
+    background-size: cover, cover;
+    background-position: center center;
+    background-repeat: no-repeat;
   }
 
   .sidebar-bg {
-    background:
-      radial-gradient(340px 260px at 10% 0%, rgba(135, 156, 181, 0.1), transparent 70%),
-      linear-gradient(180deg, #181b20 0%, #15181e 100%);
+    background: #021024;
+  }
+
+  .glass-panel {
+    background: rgba(18, 44, 83, 0.2);
+    border: 1px solid rgba(24, 60, 102, 0.65);
+    backdrop-filter: blur(18px) saturate(120%);
+    -webkit-backdrop-filter: blur(18px) saturate(120%);
+    box-shadow: inset 0 1px 0 rgba(193, 232, 255, 0.035);
   }
 
   .app-scroll {
     scrollbar-width: thin;
-    scrollbar-color: #2c323d transparent;
+    scrollbar-color: #20466f transparent;
   }
 
   .app-scroll::-webkit-scrollbar {
@@ -90,12 +152,12 @@
   .app-scroll::-webkit-scrollbar-thumb {
     border: 3px solid transparent;
     border-radius: 999px;
-    background: #2c323d;
+    background: #20466f;
     background-clip: content-box;
   }
 
   .app-scroll::-webkit-scrollbar-thumb:hover {
-    background: #3b4351;
+    background: #2b5a8a;
     background-clip: content-box;
   }
 
@@ -112,13 +174,20 @@
   }
 
   .skeleton {
-    background: linear-gradient(100deg, #171b22 20%, #202530 38%, #171b22 56%);
+    background: linear-gradient(100deg, #0b1a2c 20%, #12304f 38%, #0b1a2c 56%);
     background-size: 220% 100%;
     animation: shimmer 1.7s ease-in-out infinite;
   }
 
   .text-glow {
-    text-shadow: 0 0 32px rgba(135, 156, 181, 0.28);
+    text-shadow: 0 0 28px rgba(126, 190, 255, 0.24);
+  }
+
+  .brand-wordmark {
+    font-family: var(--font-brand);
+    font-weight: 400;
+    letter-spacing: 0.05em;
+    color: #d6d6e7;
   }
 }
 

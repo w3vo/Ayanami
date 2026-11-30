@@ -13,6 +13,14 @@ export interface Game {
   lastSyncedAt: string | null
   createdAt: string
   isRunning: boolean
+  /** Auto-added metadata (best-effort from Steam). */
+  synopsis: string | null
+  genres: string[]
+  releaseYear: number | null
+  developer: string | null
+  publisher: string | null
+  steamAppId: number | null
+  metadataStatus: MetadataStatus
 }
 
 export interface NewGameInput {
@@ -23,6 +31,13 @@ export interface NewGameInput {
   heroUrl: string | null
   exePath: string
   saveFolderPath: string | null
+  synopsis?: string | null
+  genres?: string[]
+  releaseYear?: number | null
+  developer?: string | null
+  publisher?: string | null
+  steamAppId?: number | null
+  metadataStatus?: MetadataStatus
 }
 
 export type MetadataSource = 'steamgriddb' | 'igdb' | 'demo'
@@ -91,6 +106,14 @@ export interface SaveRestoreResult {
 }
 
 export type SaveSyncPhase = 'scheduled' | 'syncing' | 'synced' | 'canceled' | 'error'
+
+export interface SaveFolderCandidate {
+  path: string
+  exists: boolean
+  /** Lower is more likely. */
+  score: number
+  reason: string
+}
 
 export interface SaveSyncEvent {
   gameId: number
@@ -308,6 +331,10 @@ export interface DownloadQueueItem {
   status: DownloadStatus
   /** Completion percentage from 0 to 100. */
   progress: number
+  /** In-flight stage: segmented HTTP transfers merge their parts into one file. */
+  phase?: 'download' | 'merge'
+  /** Bytes written into the final file while `phase` is `merge`. */
+  mergeProcessedBytes?: number
   savePath: string
   downloadedBytes: number
   totalBytes: number | null

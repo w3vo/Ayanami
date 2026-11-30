@@ -191,8 +191,7 @@ if (!hasInstanceLock) {
     const hardware = new HardwareDetector(join(userDataPath, 'hardware-profile.json'))
     const catalogRepository = new CatalogRepository(databasePath)
     const catalog = new CatalogManager(catalogRepository, {
-      samplePath: join(app.getAppPath(), 'sources.sample.json'),
-      downloadsDirectory: join(app.getPath('downloads'), 'Ayanami')
+      samplePath: join(app.getAppPath(), 'sources.sample.json')
     })
     catalogManager = catalog
     loadBundledSampleOnce(catalog, userDataPath)
@@ -217,7 +216,9 @@ if (!hasInstanceLock) {
       downloadRepository,
       downloadSettings,
       postprocessor,
-      broadcastDownload
+      broadcastDownload,
+      repository,
+      broadcastGameStatus
     )
     downloadManager = downloads
     sourceWindows = new SourceWindowManager(downloads)

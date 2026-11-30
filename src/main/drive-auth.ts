@@ -259,10 +259,19 @@ export class GoogleDriveAuth {
         try {
           const client = this.createClient()
           client.setCredentials(stored.tokens)
-          await Promise.race([
-            client.revokeToken(token),
-            new Promise<void>((resolve) => setTimeout(resolve, 6000))
-          ])
+          let timer: ReturnType<typeof setTimeout> | null = null
+          try {
+            await Promise.race([
+              client.revokeToken(token),
+              new Promise<void>((resolve) => {
+                timer = setTimeout(resolve, 6000)
+              })
+            ])
+          } finally {
+            // A fast revoke must not leave a six-second timer keeping the
+            // process alive after disconnect() resolves.
+            if (timer !== null) clearTimeout(timer)
+          }
         } catch (error) {
           // Local credentials are already gone; revocation is best effort.
           console.warn('[drive] Could not revoke the Google token:', error)
@@ -484,10 +493,18 @@ export class GoogleDriveAuth {
       const persisted = JSON.parse(readFileSync(this.tokenPath, 'utf8')) as Partial<PersistedAuthFile>
       if (!persisted.payload) return null
 
-      const json =
-        persisted.encrypted && safeStorage.isEncryptionAvailable()
-          ? safeStorage.decryptString(Buffer.from(persisted.payload, 'base64'))
-          : persisted.payload
+      if (persisted.encrypted && !safeStorage.isEncryptionAvailable()) {
+        // Do not feed the encrypted base64 payload to JSON.parse and pretend
+        // the user was never connected. Make the reason visible instead.
+        console.warn(
+          '[drive] Stored Google credentials are encrypted, but OS encryption is unavailable. Reconnect Google Drive.'
+        )
+        return null
+      }
+
+      const json = persisted.encrypted
+        ? safeStorage.decryptString(Buffer.from(persisted.payload, 'base64'))
+        : persisted.payload
       const stored = JSON.parse(json) as Partial<StoredAuth>
 
       if (!stored.tokens || typeof stored.tokens !== 'object') return null

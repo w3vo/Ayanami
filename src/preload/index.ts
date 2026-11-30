@@ -10,6 +10,7 @@ const api: AyanamiAPI = {
   launchGame: (gameId) => ipcRenderer.invoke('games:launch', gameId),
   pickExecutable: () => ipcRenderer.invoke('games:pick-executable'),
   pickSaveFolder: () => ipcRenderer.invoke('games:pick-save-folder'),
+  discoverSaveFolders: (gameId) => ipcRenderer.invoke('games:discover-saves', gameId),
   onGameStatusChanged: (listener) => {
     const handleStatus = (_event: Electron.IpcRendererEvent, status: GameStatusEvent): void => {
       listener(status)

@@ -218,7 +218,7 @@ export default function App(): JSX.Element {
         ref={contentRef}
         className="workspace-bg app-scroll relative min-w-0 flex-1 overflow-y-auto"
       >
-        <div className="mx-auto w-full max-w-[1600px] px-7 py-8 pb-16 lg:px-11 lg:py-11">
+        <div className="mx-auto w-full max-w-[1680px] px-7 pb-14 pt-7 xl:px-10 xl:pt-8">
           {activeView === 'library' && selectedGame && (
             <GameDetailView
               game={selectedGame}

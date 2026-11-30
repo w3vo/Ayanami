@@ -3,11 +3,9 @@ import { dirname } from 'path'
 import Database from 'better-sqlite3'
 import type {
   CatalogSource,
-  DownloadQueueItem,
   DownloadType,
   MetadataStatus,
   OnlineStatus,
-  QueueDownloadResult,
   ReleaseType,
   StoreGame,
   StoreMetadata,
@@ -78,29 +76,6 @@ interface GameRow {
   metadata_updated_at: string | null
   requirements: string
   imported_at: string
-}
-
-interface DownloadRow {
-  id: number
-  title: string
-  source_uri: string
-  download_type: string
-  release_type: string
-  status: string
-  progress: number | null
-  save_path: string
-  downloaded_bytes: number | null
-  total_bytes: number | null
-  download_speed: number | null
-  upload_speed: number | null
-  eta_seconds: number | null
-  file_path: string | null
-  error_message: string | null
-  postprocess_status: string | null
-  postprocess_message: string | null
-  completed_at: string | null
-  updated_at: string | null
-  created_at: string
 }
 
 export interface CachedBenchmarkVideo {
@@ -183,7 +158,9 @@ CREATE TABLE IF NOT EXISTS catalog_benchmark_videos (
 
 function normalizeTimestamp(value: string | null): string | null {
   if (!value) return null
-  if (value.includes('T')) return value
+  if (value.includes('T')) {
+    return /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : `${value}Z`
+  }
   return `${value.replace(' ', 'T')}Z`
 }
 
@@ -241,9 +218,15 @@ function mapSource(row: SourceRow): CatalogSource {
 
 function mapGame(row: GameRow): StoreGame {
   const genres = parseJson<string[]>(row.genres, [])
+  const releaseType = row.release_type as ReleaseType | null
+  // release_type is authoritative for the release. Only promote a mirror when
+  // its filename does not imply different release semantics (an installer
+  // `.exe` must not become the primary of a preinstalled archive, or vice
+  // versa), so download.url/type and releaseType always agree.
   const downloadUris = orderDownloadUris(
     row.download_url,
-    parseJson<string[]>(row.mirror_urls, [])
+    parseJson<string[]>(row.mirror_urls, []),
+    releaseType
   )
   const downloadUrl = downloadUris[0] ?? null
   return {
@@ -273,7 +256,7 @@ function mapGame(row: GameRow): StoreGame {
           ? 'torrent'
           : 'http'
         : (row.download_type as DownloadType | null),
-      releaseType: row.release_type as ReleaseType | null,
+      releaseType,
       sizeBytes: row.download_size_bytes,
       mirrors: downloadUris.slice(1)
     },
@@ -290,32 +273,6 @@ function mapGame(row: GameRow): StoreGame {
   }
 }
 
-function mapDownload(row: DownloadRow): DownloadQueueItem {
-  return {
-    id: row.id,
-    title: row.title,
-    sourceUri: row.source_uri,
-    downloadType: row.download_type as DownloadType,
-    releaseType: row.release_type as ReleaseType,
-    status: row.status as DownloadQueueItem['status'],
-    progress: row.progress ?? 0,
-    savePath: row.save_path,
-    downloadedBytes: row.downloaded_bytes ?? 0,
-    totalBytes: row.total_bytes,
-    downloadSpeed: row.download_speed ?? 0,
-    uploadSpeed: row.upload_speed ?? 0,
-    etaSeconds: row.eta_seconds,
-    filePath: row.file_path,
-    errorMessage: row.error_message,
-    postprocessStatus:
-      (row.postprocess_status as DownloadQueueItem['postprocessStatus']) ?? 'idle',
-    postprocessMessage: row.postprocess_message,
-    createdAt: normalizeTimestamp(row.created_at) ?? new Date().toISOString(),
-    completedAt: normalizeTimestamp(row.completed_at),
-    updatedAt: normalizeTimestamp(row.updated_at)
-  }
-}
-
 export class CatalogRepository {
   private readonly db: Database.Database
 
@@ -325,7 +282,27 @@ export class CatalogRepository {
     this.db.exec(CATALOG_SCHEMA)
     this.ensureCatalogColumns()
     const version = this.db.pragma('user_version', { simple: true }) as number
-    if (version < 5) this.db.pragma('user_version = 5')
+    if (version < 6) {
+      this.migrateLegacyOnlineStatus()
+      this.db.pragma('user_version = 6')
+    }
+  }
+
+  /**
+   * Drops manifest-era online states (including the removed LAN value) once.
+   * This used to run on every startup, rewriting rows needlessly.
+   */
+  private migrateLegacyOnlineStatus(): void {
+    this.db.exec(
+      `UPDATE catalog_games
+       SET online_status = 'offline', online_checked_at = NULL, online_match_url = NULL
+       WHERE online_status NOT IN ('offline', 'online-fix')`
+    )
+    this.db.exec(
+      `UPDATE catalog_games
+       SET online_status = 'offline', online_match_url = NULL
+       WHERE online_checked_at IS NULL`
+    )
   }
 
   private ensureCatalogColumns(): void {
@@ -356,19 +333,6 @@ export class CatalogRepository {
     if (!names.has('online_match_url')) {
       this.db.exec('ALTER TABLE catalog_games ADD COLUMN online_match_url TEXT')
     }
-
-    // Online status is derived only from online-fix.me. Drop old manifest values
-    // (including the removed LAN state) so unchecked titles show "Checking…".
-    this.db.exec(
-      `UPDATE catalog_games
-       SET online_status = 'offline', online_checked_at = NULL, online_match_url = NULL
-       WHERE online_status NOT IN ('offline', 'online-fix')`
-    )
-    this.db.exec(
-      `UPDATE catalog_games
-       SET online_status = 'offline', online_match_url = NULL
-       WHERE online_checked_at IS NULL`
-    )
   }
 
   listSources(): CatalogSource[] {
@@ -445,19 +409,57 @@ export class CatalogRepository {
     const source = this.getSource(sourceId)
     if (!source) throw new Error('The catalog source no longer exists.')
 
-    const insert = this.db.prepare(
+    // Upsert by slug so a refresh only rewrites manifest-owned columns. Steam
+    // metadata, the online-fix result, and the benchmark-video cache all key off
+    // the row id, so deleting and re-inserting would silently wipe them.
+    const upsert = this.db.prepare(
       `INSERT INTO catalog_games (
          source_id, slug, title, synopsis, release_year, developer, publisher,
          genres, cover_url, hero_url, screenshots, online_status, download_url,
          download_type, release_type, download_size_bytes, mirror_urls, storage_gb,
          catalog_added_at, requirements, sort_order
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(source_id, slug) DO UPDATE SET
+         title = excluded.title,
+         synopsis = excluded.synopsis,
+         release_year = excluded.release_year,
+         developer = excluded.developer,
+         publisher = excluded.publisher,
+         genres = excluded.genres,
+         screenshots = excluded.screenshots,
+         download_url = excluded.download_url,
+         download_type = excluded.download_type,
+         release_type = excluded.release_type,
+         download_size_bytes = excluded.download_size_bytes,
+         mirror_urls = excluded.mirror_urls,
+         storage_gb = excluded.storage_gb,
+         catalog_added_at = excluded.catalog_added_at,
+         requirements = excluded.requirements,
+         sort_order = excluded.sort_order,
+         cover_url = CASE
+           WHEN catalog_games.metadata_status = 'ready' AND catalog_games.cover_url IS NOT NULL
+           THEN catalog_games.cover_url
+           ELSE excluded.cover_url
+         END,
+         hero_url = CASE
+           WHEN catalog_games.metadata_status = 'ready' AND catalog_games.hero_url IS NOT NULL
+           THEN catalog_games.hero_url
+           ELSE excluded.hero_url
+         END`
     )
 
     const replace = this.db.transaction(() => {
-      this.db.prepare('DELETE FROM catalog_games WHERE source_id = ?').run(sourceId)
+      const incoming = new Set(games.map((game) => game.slug))
+      const existing = this.db
+        .prepare('SELECT id, slug FROM catalog_games WHERE source_id = ?')
+        .all(sourceId) as Array<{ id: number; slug: string }>
+      const remove = this.db.prepare('DELETE FROM catalog_games WHERE id = ?')
+      for (const row of existing) {
+        if (!incoming.has(row.slug)) remove.run(row.id)
+      }
+
       games.forEach((game, index) => {
-        insert.run(
+        upsert.run(
           sourceId,
           game.slug,
           game.title,
@@ -656,49 +658,6 @@ export class CatalogRepository {
 
   clearBenchmarkVideoCache(gameId: number): void {
     this.db.prepare('DELETE FROM catalog_benchmark_videos WHERE game_id = ?').run(gameId)
-  }
-
-  queueDownload(gameId: number, savePath: string): QueueDownloadResult {
-    const game = this.getGame(gameId)
-    if (!game) throw new Error('That game is no longer in the catalog.')
-    if (!game.download.url) throw new Error('This catalog entry does not include a download.')
-    if (!game.download.type || !game.download.releaseType) {
-      throw new Error('This catalog entry is missing its download type.')
-    }
-
-    const existing = this.db
-      .prepare(
-        `SELECT * FROM downloads
-         WHERE source_uri = ?
-           AND status IN ('queued', 'downloading', 'paused')
-         ORDER BY id DESC
-         LIMIT 1`
-      )
-      .get(game.download.url) as DownloadRow | undefined
-
-    if (existing) {
-      return { item: mapDownload(existing), alreadyQueued: true }
-    }
-
-    const result = this.db
-      .prepare(
-        `INSERT INTO downloads (
-           title, source_uri, download_type, release_type, status, progress, save_path
-         ) VALUES (?, ?, ?, ?, 'queued', 0, ?)`
-      )
-      .run(
-        game.title,
-        game.download.url,
-        game.download.type,
-        game.download.releaseType,
-        savePath
-      )
-
-    const row = this.db
-      .prepare('SELECT * FROM downloads WHERE id = ?')
-      .get(Number(result.lastInsertRowid)) as DownloadRow | undefined
-    if (!row) throw new Error('The download could not be queued.')
-    return { item: mapDownload(row), alreadyQueued: false }
   }
 
   close(): void {

@@ -83,16 +83,31 @@ export function OnlineStatusBadge({
   game,
   checking = false,
   size = 'sm',
+  variant = 'default',
   className = ''
 }: {
   game: Pick<StoreGame, 'onlineStatus' | 'onlineCheckedAt' | 'onlineByKeyword'>
   checking?: boolean
   size?: BadgeSize
+  variant?: 'default' | 'glass'
   className?: string
 }): JSX.Element | null {
   if (!isOnlineAvailable(game)) return null
 
   const meta = onlineStatusMeta(game, checking)
+
+  if (variant === 'glass') {
+    return (
+      <span
+        className={`inline-flex items-center whitespace-nowrap rounded-[12px] bg-ayanami-highlight font-semibold tracking-[0.01em] text-ayanami-ink ${SIZE_CLASSES[size]} ${className}`}
+        title={meta.description}
+      >
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-ayanami-ink" />
+        {meta.label}
+      </span>
+    )
+  }
+
   return (
     <span
       className={`inline-flex items-center whitespace-nowrap rounded-full border font-semibold tracking-[0.01em] ${SIZE_CLASSES[size]} ${className}`}

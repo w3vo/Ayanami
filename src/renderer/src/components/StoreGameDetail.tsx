@@ -237,7 +237,7 @@ function VersionCard({
       onClick={() => onOpen(version)}
       className="group flex w-full items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.015] p-3 text-left transition hover:border-ayanami-accent/30 hover:bg-ayanami-accent/[0.045]"
     >
-      <div className="relative h-[72px] w-12 shrink-0 overflow-hidden rounded-md border border-white/[0.08] bg-[#0b0e13]">
+      <div className="relative h-[72px] w-12 shrink-0 overflow-hidden rounded-md border border-white/[0.08] bg-[#0a1a2b]">
         <img
           src={version.coverUrl && !coverFailed ? version.coverUrl : fallbackCover}
           alt=""
@@ -535,12 +535,12 @@ export function StoreGameDetail({
             onError={() => setHeroFailed(true)}
             className="h-full w-full scale-105 object-cover opacity-55 blur-[0.5px]"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#0c0f14] via-[#0c0f14]/88 to-[#0c0f14]/45" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0c0f14] via-[#0c0f14]/25 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#0a1a2b] via-[#0a1a2b]/88 to-[#0a1a2b]/45" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0a1a2b] via-[#0a1a2b]/25 to-transparent" />
         </div>
 
         <div className="relative flex min-h-[360px] flex-col justify-end gap-5 p-5 sm:flex-row sm:items-end sm:p-7 lg:p-8">
-          <div className="relative hidden w-[128px] shrink-0 overflow-hidden rounded-xl border border-white/[0.1] bg-[#0b0e13] shadow-[0_24px_55px_-20px_rgba(0,0,0,0.95)] sm:block lg:w-[146px]">
+          <div className="relative hidden w-[128px] shrink-0 overflow-hidden rounded-xl border border-white/[0.1] bg-[#0a1a2b] shadow-[0_24px_55px_-20px_rgba(0,0,0,0.95)] sm:block lg:w-[146px]">
             <img
               src={coverUrl}
               alt={`${game.title} cover art`}
@@ -555,7 +555,7 @@ export function StoreGameDetail({
             <div className="flex flex-wrap items-center gap-2">
               <OnlineStatusBadge game={game} checking={onlineBusy} size="lg" />
               {game.releaseYear && (
-                <span className="rounded-full border border-white/[0.08] bg-[#080b10]/55 px-3 py-1.5 text-[9.5px] font-medium text-slate-400 backdrop-blur-md">
+                <span className="rounded-full border border-white/[0.08] bg-[#011c2c]/55 px-3 py-1.5 text-[9.5px] font-medium text-slate-400 backdrop-blur-md">
                   {game.releaseYear}
                 </span>
               )}
@@ -710,7 +710,7 @@ export function StoreGameDetail({
       </div>
 
       {activeTab === 'versions' ? (
-        <section className="mt-5 rounded-2xl border border-ayanami-line/90 bg-[#141820]/80 p-5 lg:p-6">
+        <section className="mt-5 rounded-2xl border border-ayanami-line/90 bg-[#0d1726]/80 p-5 lg:p-6">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <p className="text-[9px] font-semibold uppercase tracking-[0.24em] text-ayanami-accent/70">
@@ -728,7 +728,7 @@ export function StoreGameDetail({
           </div>
 
           {olderVersions.length === 0 ? (
-            <div className="mt-4 flex flex-col items-center rounded-xl border border-dashed border-[#2b313c] bg-[#11141a]/45 px-4 py-10 text-center">
+            <div className="mt-4 flex flex-col items-center rounded-xl border border-dashed border-[#2b313c] bg-[#0a1a2b]/45 px-4 py-10 text-center">
               <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.03] text-slate-500">
                 <ClockIcon className="h-4 w-4" />
               </span>
@@ -751,7 +751,7 @@ export function StoreGameDetail({
       ) : (
       <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-5">
-          <section className="rounded-2xl border border-ayanami-line/90 bg-[#141820]/80 p-5 lg:p-6">
+          <section className="rounded-2xl border border-ayanami-line/90 bg-[#0d1726]/80 p-5 lg:p-6">
             <div className="flex items-start justify-between gap-3">
               <p className="text-[9px] font-semibold uppercase tracking-[0.24em] text-ayanami-accent/70">
                 About this game
@@ -818,7 +818,7 @@ export function StoreGameDetail({
           </section>
 
           {mirrors.length > 0 && (
-            <section className="rounded-2xl border border-ayanami-line/90 bg-[#141820]/80 p-5 lg:p-6">
+            <section className="rounded-2xl border border-ayanami-line/90 bg-[#0d1726]/80 p-5 lg:p-6">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <p className="text-[9px] font-semibold uppercase tracking-[0.24em] text-ayanami-accent/70">
@@ -852,7 +852,7 @@ export function StoreGameDetail({
             </section>
           )}
 
-          <section className="rounded-2xl border border-ayanami-line/90 bg-[#141820]/80 p-5 lg:p-6">
+          <section className="rounded-2xl border border-ayanami-line/90 bg-[#0d1726]/80 p-5 lg:p-6">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-[9px] font-semibold uppercase tracking-[0.24em] text-ayanami-accent/70">
@@ -873,7 +873,7 @@ export function StoreGameDetail({
               </span>
             </div>
 
-            <div className="mt-4 overflow-hidden rounded-xl border border-white/[0.07] bg-[#0b0e13]">
+            <div className="mt-4 overflow-hidden rounded-xl border border-white/[0.07] bg-[#0a1a2b]">
               <img
                 src={activeScreenshotUrl}
                 alt={`${game.title} screenshot ${safeActiveScreenshot + 1}`}
@@ -904,7 +904,7 @@ export function StoreGameDetail({
                       onClick={() => setActiveScreenshot(index)}
                       aria-label={`Show screenshot ${index + 1}`}
                       aria-pressed={index === safeActiveScreenshot}
-                      className={`overflow-hidden rounded-lg border bg-[#0b0e13] transition ${
+                      className={`overflow-hidden rounded-lg border bg-[#0a1a2b] transition ${
                         index === safeActiveScreenshot
                           ? 'border-ayanami-accent/50 shadow-[0_0_0_1px_rgba(135,156,181,0.25)]'
                           : 'border-white/[0.06] opacity-65 hover:opacity-100'
@@ -926,7 +926,7 @@ export function StoreGameDetail({
             )}
           </section>
 
-          <section className="rounded-2xl border border-ayanami-line/90 bg-[#141820]/80 p-5 lg:p-6">
+          <section className="rounded-2xl border border-ayanami-line/90 bg-[#0d1726]/80 p-5 lg:p-6">
             <div>
               <p className="text-[9px] font-semibold uppercase tracking-[0.24em] text-ayanami-accent/70">
                 System requirements
@@ -971,7 +971,7 @@ export function StoreGameDetail({
         </div>
 
         <aside className="space-y-4">
-          <section className="rounded-2xl border border-ayanami-line/90 bg-[#141820]/80 p-5">
+          <section className="rounded-2xl border border-ayanami-line/90 bg-[#0d1726]/80 p-5">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-[9px] font-semibold uppercase tracking-[0.24em] text-slate-500">
@@ -995,9 +995,9 @@ export function StoreGameDetail({
 
             <div className="mt-3">
               {videoLoading ? (
-                <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl border border-white/[0.06] bg-[#0b0e13]">
+                <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl border border-white/[0.06] bg-[#0a1a2b]">
                   <div className="skeleton absolute inset-0 opacity-40" />
-                  <span className="relative flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#080b10]/75 px-3 py-1.5 text-[9px] font-medium text-slate-300 backdrop-blur-md">
+                  <span className="relative flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#011c2c]/75 px-3 py-1.5 text-[9px] font-medium text-slate-300 backdrop-blur-md">
                     <Spinner className="h-3 w-3" />
                     Searching YouTube…
                   </span>
@@ -1020,7 +1020,7 @@ export function StoreGameDetail({
                       type="button"
                       onClick={() => setVideoPlaying(true)}
                       aria-label={`Play ${videoState.video.title}`}
-                      className="group relative block w-full overflow-hidden rounded-xl border border-white/[0.07] bg-[#0b0e13] text-left"
+                      className="group relative block w-full overflow-hidden rounded-xl border border-white/[0.07] bg-[#0a1a2b] text-left"
                     >
                       <img
                         src={videoState.video.thumbnailUrl}
@@ -1114,7 +1114,7 @@ export function StoreGameDetail({
             </p>
           </section>
 
-          <section className="rounded-2xl border border-ayanami-line/90 bg-[#141820]/80 p-5">
+          <section className="rounded-2xl border border-ayanami-line/90 bg-[#0d1726]/80 p-5">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-[9px] font-semibold uppercase tracking-[0.24em] text-slate-500">
@@ -1204,7 +1204,7 @@ export function StoreGameDetail({
             </p>
           </section>
 
-          <section className="rounded-2xl border border-ayanami-line/90 bg-[#141820]/80 p-5">
+          <section className="rounded-2xl border border-ayanami-line/90 bg-[#0d1726]/80 p-5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-[9px] font-semibold uppercase tracking-[0.24em] text-slate-500">
                 Online status

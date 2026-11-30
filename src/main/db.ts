@@ -1,7 +1,19 @@
 import { mkdirSync } from 'fs'
 import { dirname } from 'path'
 import Database from 'better-sqlite3'
-import type { Game, NewGameInput } from '../shared/types'
+import type { Game, MetadataStatus, NewGameInput } from '../shared/types'
+
+function safeParseGenres(value: string): string[] {
+  try {
+    const parsed = JSON.parse(value)
+    return Array.isArray(parsed) ? parsed.filter((v) => typeof v === 'string') : []
+  } catch {
+    return value
+      .split(',')
+      .map((v) => v.trim())
+      .filter(Boolean)
+  }
+}
 
 interface GameRow {
   id: number
@@ -17,6 +29,13 @@ interface GameRow {
   auto_sync_enabled: number | null
   last_synced_at: string | null
   created_at: string
+  synopsis: string | null
+  genres: string | null
+  release_year: number | null
+  developer: string | null
+  publisher: string | null
+  steam_app_id: number | null
+  metadata_status: string | null
 }
 
 const SCHEMA = `
@@ -33,7 +52,14 @@ CREATE TABLE IF NOT EXISTS games (
   last_played_at TEXT,
   auto_sync_enabled INTEGER DEFAULT 0,
   last_synced_at TEXT,
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  synopsis TEXT,
+  genres TEXT,
+  release_year INTEGER,
+  developer TEXT,
+  publisher TEXT,
+  steam_app_id INTEGER,
+  metadata_status TEXT DEFAULT 'pending'
 );
 
 CREATE TABLE IF NOT EXISTS downloads (
@@ -84,9 +110,33 @@ function ensureDownloadColumns(db: Database.Database): void {
   }
 }
 
+const GAME_COLUMNS: Array<{ name: string; definition: string }> = [
+  { name: 'synopsis', definition: 'TEXT' },
+  { name: 'genres', definition: 'TEXT' },
+  { name: 'release_year', definition: 'INTEGER' },
+  { name: 'developer', definition: 'TEXT' },
+  { name: 'publisher', definition: 'TEXT' },
+  { name: 'steam_app_id', definition: 'INTEGER' },
+  { name: 'metadata_status', definition: "TEXT DEFAULT 'pending'" }
+]
+
+function ensureGameColumns(db: Database.Database): void {
+  const columns = db.prepare('PRAGMA table_info(games)').all() as Array<{ name: string }>
+  const names = new Set(columns.map((column) => column.name))
+  for (const column of GAME_COLUMNS) {
+    if (!names.has(column.name)) {
+      db.exec(`ALTER TABLE games ADD COLUMN ${column.name} ${column.definition}`)
+    }
+  }
+}
+
 function normalizeTimestamp(value: string | null): string | null {
   if (!value) return null
-  if (value.includes('T')) return value
+  if (value.includes('T')) {
+    // An ISO-looking value without a timezone is still local time to
+    // Date.parse, which shifts it. Treat it as UTC, like SQLite timestamps.
+    return /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : `${value}Z`
+  }
   return `${value.replace(' ', 'T')}Z`
 }
 
@@ -105,7 +155,14 @@ function mapGame(row: GameRow): Game {
     autoSyncEnabled: Boolean(row.auto_sync_enabled),
     lastSyncedAt: normalizeTimestamp(row.last_synced_at),
     createdAt: normalizeTimestamp(row.created_at) ?? new Date().toISOString(),
-    isRunning: false
+    isRunning: false,
+    synopsis: row.synopsis,
+    genres: row.genres ? safeParseGenres(row.genres) : [],
+    releaseYear: row.release_year,
+    developer: row.developer,
+    publisher: row.publisher,
+    steamAppId: row.steam_app_id,
+    metadataStatus: (row.metadata_status as Game['metadataStatus']) ?? 'pending'
   }
 }
 
@@ -122,6 +179,7 @@ export function openDatabase(dbPath: string): Database.Database {
   db.pragma('busy_timeout = 5000')
   db.exec(SCHEMA)
   ensureDownloadColumns(db)
+  ensureGameColumns(db)
 
   const version = db.pragma('user_version', { simple: true }) as number
   if (version < 1) db.pragma('user_version = 1')
@@ -164,8 +222,10 @@ export class GameRepository {
       .prepare(
         `INSERT INTO games (
            title, igdb_id, steamgriddb_id, cover_url, hero_url,
-           exe_path, save_folder_path
-         ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+           exe_path, save_folder_path,
+           synopsis, genres, release_year, developer, publisher,
+           steam_app_id, metadata_status
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         title,
@@ -174,7 +234,14 @@ export class GameRepository {
         input.coverUrl,
         input.heroUrl,
         exePath,
-        input.saveFolderPath?.trim() || null
+        input.saveFolderPath?.trim() || null,
+        input.synopsis ?? null,
+        input.genres ? JSON.stringify(input.genres) : null,
+        input.releaseYear ?? null,
+        input.developer ?? null,
+        input.publisher ?? null,
+        input.steamAppId ?? null,
+        input.metadataStatus ?? 'pending'
       )
 
     const game = this.getGame(Number(result.lastInsertRowid))
@@ -202,6 +269,57 @@ export class GameRepository {
 
     const updated = this.getGame(id)
     if (!updated) throw new Error('The game settings could not be saved.')
+    return updated
+  }
+
+  updateGameMetadata(
+    id: number,
+    patch: {
+      title?: string
+      coverUrl?: string | null
+      heroUrl?: string | null
+      synopsis?: string | null
+      genres?: string[]
+      releaseYear?: number | null
+      developer?: string | null
+      publisher?: string | null
+      steamAppId?: number | null
+      metadataStatus?: MetadataStatus
+    }
+  ): Game {
+    const existing = this.getGame(id)
+    if (!existing) throw new Error('That game is no longer in your library.')
+
+    // Build the SET list from the keys actually present. COALESCE made an
+    // explicit null (and an empty genres array) indistinguishable from "leave
+    // this column alone", so metadata could never be cleared.
+    const assignments: string[] = []
+    const values: Array<string | number | null> = []
+    const set = (column: string, value: string | number | null): void => {
+      assignments.push(`${column} = ?`)
+      values.push(value)
+    }
+
+    if (patch.title !== undefined) set('title', patch.title)
+    if (patch.coverUrl !== undefined) set('cover_url', patch.coverUrl)
+    if (patch.heroUrl !== undefined) set('hero_url', patch.heroUrl)
+    if (patch.synopsis !== undefined) set('synopsis', patch.synopsis)
+    if (patch.genres !== undefined) set('genres', JSON.stringify(patch.genres))
+    if (patch.releaseYear !== undefined) set('release_year', patch.releaseYear)
+    if (patch.developer !== undefined) set('developer', patch.developer)
+    if (patch.publisher !== undefined) set('publisher', patch.publisher)
+    if (patch.steamAppId !== undefined) set('steam_app_id', patch.steamAppId)
+    if (patch.metadataStatus !== undefined) set('metadata_status', patch.metadataStatus)
+
+    if (assignments.length > 0) {
+      values.push(id)
+      this.db
+        .prepare(`UPDATE games SET ${assignments.join(', ')} WHERE id = ?`)
+        .run(...values)
+    }
+
+    const updated = this.getGame(id)
+    if (!updated) throw new Error('The game metadata could not be saved.')
     return updated
   }
 

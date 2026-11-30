@@ -325,7 +325,7 @@ export function AddGameModal({ onClose, onSaved }: AddGameModalProps): JSX.Eleme
                 spellCheck={false}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search by game title…"
-                className="h-12 w-full rounded-xl border border-ayanami-line bg-[#0b0e13] pl-11 pr-28 text-[13px] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.025)] transition focus:border-ayanami-accent/40 focus:outline-none focus:ring-2 focus:ring-ayanami-accent/10"
+                className="h-12 w-full rounded-xl border border-ayanami-line bg-[#0a1a2b] pl-11 pr-28 text-[13px] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.025)] transition focus:border-ayanami-accent/40 focus:outline-none focus:ring-2 focus:ring-ayanami-accent/10"
               />
               {query && (
                 <button
@@ -413,7 +413,7 @@ export function AddGameModal({ onClose, onSaved }: AddGameModalProps): JSX.Eleme
                             : 'border-white/[0.055] bg-white/[0.018] hover:border-white/[0.14] hover:bg-white/[0.04]'
                         }`}
                       >
-                        <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-[#0b0e13]">
+                        <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-[#0a1a2b]">
                           <Artwork
                             src={result.coverUrl}
                             title={result.title}
@@ -442,7 +442,7 @@ export function AddGameModal({ onClose, onSaved }: AddGameModalProps): JSX.Eleme
                 </div>
               </>
             ) : (
-              <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.065] bg-[#0c0f14]/55 px-6 text-center">
+              <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.065] bg-[#0a1a2b]/55 px-6 text-center">
                 <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/[0.07] bg-white/[0.025] text-slate-500">
                   {hasSearched ? (
                     <SearchIcon className="h-5 w-5" />
@@ -489,7 +489,7 @@ export function AddGameModal({ onClose, onSaved }: AddGameModalProps): JSX.Eleme
           {error && <ErrorBanner message={error} />}
 
           <div className="flex items-center gap-4 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4">
-            <div className="h-[92px] w-[62px] shrink-0 overflow-hidden rounded-lg border border-white/[0.08] bg-[#0b0e13]">
+            <div className="h-[92px] w-[62px] shrink-0 overflow-hidden rounded-lg border border-white/[0.08] bg-[#0a1a2b]">
               <Artwork
                 src={selected.coverUrl}
                 title={selected.title}
@@ -529,7 +529,7 @@ export function AddGameModal({ onClose, onSaved }: AddGameModalProps): JSX.Eleme
               should launch. No arguments or wrappers are added.
             </p>
 
-            <div className="mt-4 rounded-2xl border border-ayanami-line bg-[#0c0f14] p-4">
+            <div className="mt-4 rounded-2xl border border-ayanami-line bg-[#0a1a2b] p-4">
               <div className="flex items-center gap-4">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.06] bg-white/[0.025] text-slate-400">
                   <AppWindowIcon className="h-5 w-5" />
@@ -600,7 +600,7 @@ export function AddGameModal({ onClose, onSaved }: AddGameModalProps): JSX.Eleme
           {error && <ErrorBanner message={error} />}
 
           <div className="flex items-center gap-4 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4">
-            <div className="h-[74px] w-[50px] shrink-0 overflow-hidden rounded-lg border border-white/[0.08] bg-[#0b0e13]">
+            <div className="h-[74px] w-[50px] shrink-0 overflow-hidden rounded-lg border border-white/[0.08] bg-[#0a1a2b]">
               <Artwork
                 src={selected.coverUrl}
                 title={selected.title}
@@ -639,7 +639,7 @@ export function AddGameModal({ onClose, onSaved }: AddGameModalProps): JSX.Eleme
               Drive cloud backups and can be changed later.
             </p>
 
-            <div className="mt-4 rounded-2xl border border-ayanami-line bg-[#0c0f14] p-4">
+            <div className="mt-4 rounded-2xl border border-ayanami-line bg-[#0a1a2b] p-4">
               <div className="flex items-center gap-4">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.06] bg-white/[0.025] text-slate-400">
                   <FolderIcon className="h-5 w-5" />
@@ -713,7 +713,7 @@ export function AddGameModal({ onClose, onSaved }: AddGameModalProps): JSX.Eleme
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
       <div
-        className="overlay-enter absolute inset-0 bg-[#05070b]/80 backdrop-blur-md"
+        className="overlay-enter absolute inset-0 bg-[#021024]/80 backdrop-blur-md"
         onClick={() => {
           if (!saving) onClose()
         }}
@@ -723,7 +723,7 @@ export function AddGameModal({ onClose, onSaved }: AddGameModalProps): JSX.Eleme
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="modal-card relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#12151b] shadow-[0_40px_120px_-20px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.04)]"
+        className="modal-card relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#0d1726] shadow-[0_40px_120px_-20px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.04)]"
       >
         <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-ayanami-accent/40 to-transparent" />
 

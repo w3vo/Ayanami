@@ -8,6 +8,7 @@ import type {
   DownloadPostprocessStatus,
   DownloadQueueItem
 } from '../../shared/types'
+import { parseSevenZipListing, sevenZipListArgs } from './sevenzip-listing'
 
 const ARCHIVE_EXTENSIONS = new Set(['.zip', '.rar', '.7z'])
 const MAX_SCANNED_FILES = 2_000
@@ -17,6 +18,8 @@ export interface PostprocessResult {
   message: string
   /** Final on-disk location to show for this item (archive folder or extracted game folder). */
   location?: string | null
+  /** A single, unambiguous game executable detected during post-processing. */
+  mainExecutable?: string | null
 }
 
 export interface PostprocessCallbacks {
@@ -36,6 +39,8 @@ function hasInstallerName(fileName: string): boolean {
   return /(?:^|[\s._-])(setup|install|installer|repack)(?:[\s._-]|$)/i.test(fileName)
 }
 
+const MAX_SCAN_DEPTH = 8
+
 function isIgnoredExecutable(fileName: string): boolean {
   return /(?:unins|uninstall|vc_?redist|dxsetup|directx|dotnet|crash|helper)/i.test(fileName)
 }
@@ -43,7 +48,7 @@ function isIgnoredExecutable(fileName: string): boolean {
 function listFiles(root: string): string[] {
   const found: string[] = []
   const visit = (path: string, depth: number): void => {
-    if (found.length >= MAX_SCANNED_FILES || depth > 4) return
+    if (found.length >= MAX_SCANNED_FILES || depth > MAX_SCAN_DEPTH) return
     let entries: Dirent[]
     try {
       entries = readdirSync(path, { withFileTypes: true })
@@ -65,6 +70,42 @@ function listFiles(root: string): string[] {
   if (statSync(root).isFile()) return [root]
   visit(root, 0)
   return found
+}
+
+/**
+ * Repacks often contain a launcher plus the real game executable. Prefer a
+ * name that resembles the title, then the largest binary, instead of giving up
+ * and leaving the library entry without a launch target.
+ */
+function pickMainExecutable(executables: string[], title: string): string | null {
+  if (executables.length === 0) return null
+  if (executables.length === 1) return executables[0]
+
+  const titleKey = title.toLowerCase().replace(/[^a-z0-9]+/g, '')
+  if (titleKey.length >= 3) {
+    const named = executables.find((file) => {
+      const key = basename(file, extname(file))
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '')
+      return key.length >= 3 && (key.includes(titleKey) || titleKey.includes(key))
+    })
+    if (named) return named
+  }
+
+  let best = executables[0]
+  let bestSize = -1
+  for (const file of executables) {
+    try {
+      const size = statSync(file).size
+      if (size > bestSize) {
+        best = file
+        bestSize = size
+      }
+    } catch {
+      // Keep the previous candidate.
+    }
+  }
+  return best
 }
 
 function archiveFamily(filePath: string): string {
@@ -168,39 +209,10 @@ function isSafeArchiveEntry(entry: string): boolean {
 }
 
 async function listSevenZipEntries(executable: string, archivePath: string): Promise<string[]> {
-  const output = await runCapture(
-    executable,
-    ['l', '-ba', '-slt', '-sccUTF-8', archivePath],
-    '7-Zip'
-  )
-  const archiveResolved = resolve(archivePath)
-  const entries: string[] = []
-  let currentPath: string | null = null
-  let linked = false
-
-  const flush = (): void => {
-    if (currentPath && resolve(currentPath) !== archiveResolved) {
-      if (linked) throw new UnsafeArchiveError('the archive contains a link entry')
-      entries.push(currentPath)
-    }
-    currentPath = null
-    linked = false
-  }
-
-  for (const line of output.split(/\r?\n/)) {
-    if (!line.trim()) {
-      flush()
-      continue
-    }
-    const match = /^([^=]+?)\s*=\s?(.*)$/.exec(line)
-    if (!match) continue
-    const key = match[1].trim()
-    if (key === 'Path') currentPath = match[2]
-    else if (key === 'Symbolic Link' || key === 'Hard Link') linked = true
-  }
-  flush()
-
-  return entries
+  const output = await runCapture(executable, sevenZipListArgs(archivePath), '7-Zip')
+  const listing = parseSevenZipListing(output, archivePath)
+  if (listing.hasLink) throw new UnsafeArchiveError('the archive contains a link entry')
+  return listing.entries
 }
 
 async function listTarEntries(executable: string, archivePath: string): Promise<string[]> {
@@ -355,19 +367,43 @@ export class Postprocessor {
           }
         }
 
+        // Some repacks ship a second archive inside the extracted folder.
+        // Unpack it too, so the game is launchable and no stray archives are
+        // left in the Games directory.
+        for (let pass = 0; pass < 2; pass += 1) {
+          const nested = listFiles(destination).filter((file) =>
+            ARCHIVE_EXTENSIONS.has(extname(file).toLowerCase())
+          )
+          if (nested.length === 0) break
+          for (const archive of nested) {
+            await extractArchive(archive, destination)
+            rmSync(archive, { force: true })
+          }
+        }
+
+        const extractedExecutables = listFiles(destination).filter(
+          (file) =>
+            extname(file).toLowerCase() === '.exe' && !isIgnoredExecutable(basename(file))
+        )
+        const mainExecutable = pickMainExecutable(extractedExecutables, item.title)
+
         return {
           status: 'ready',
           message: `Extracted to ${destination}. The archive was removed after verification.`,
-          location: destination
+          location: destination,
+          mainExecutable
         }
       }
+
+      const mainExecutable = pickMainExecutable(executables, item.title)
 
       return {
         status: 'ready',
         message: executables[0]
           ? `Files are ready in ${root}. Add ${basename(executables[0])} from the Library when you are ready.`
           : `Files are ready in ${root}.`,
-        location: root
+        location: root,
+        mainExecutable
       }
     }
 
